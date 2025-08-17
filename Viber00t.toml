@@ -1,0 +1,16 @@
+[project]
+name = "unic0rn"
+agent = "claude"
+privileged = false
+
+[[install]]
+packages = []
+envs = ["rust"]  # Available: python, rust, node, go, ruby, java, cpp, php, dotnet
+
+[[volumes]]
+# source = "~/extra"
+# target = "/c0de/extra"
+
+[[ports]]
+# host = 3000
+# container = 3000

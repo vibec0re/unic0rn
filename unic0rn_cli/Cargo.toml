@@ -1,0 +1,16 @@
+[package]
+name = "unic0rn_cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+unic0rn_data = { path = "../unic0rn_data" }
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.24"
+serde_cbor = { workspace = true }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+futures-util = { workspace = true }
+colored = "2"
+clap = { version = "4", features = ["derive"] }

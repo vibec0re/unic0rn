@@ -1,0 +1,14 @@
+[package]
+name = "unic0rn_hello"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unic0rn_hello"
+
+[dependencies]
+unic0rn_sdk = { path = "../unic0rn_sdk" }
+
+[profile.release]
+opt-level = "z"
+lto = true

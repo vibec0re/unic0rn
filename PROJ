@@ -1,0 +1,41 @@
+
+Rust Project
+
+* Server shows repository of wasm programs
+* API server:
+
+   * manage repository
+   * Start stop single wasm app from repository.
+   * Streams stdio output of wasm app to UI
+   * API CBOR websocket only ...   
+
+
+### Crates
+
+unic0rn_data   (just data structs typ)
+unic0rn_web    (yew webui)
+unic0rn_server api server and wasm runner
+
+unic0rn_hello  hello world example wasm app
+
+
+# WASM client apps:
+
+API: 
+ - entrypoint: main(meta, display)
+ - display.send("hii") [mock for now]
+
+
+## Repository
+
+Directory/{uuid}/app.wasm
+ .../app.meta.toml
+
+add(meta, app.wasm)
+update(uuid, new.wasm)
+
+set_meta(uuid, metadata.toml)
+
+
+
+

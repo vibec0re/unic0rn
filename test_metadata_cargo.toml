@@ -1,0 +1,13 @@
+[package]
+name = "test_metadata"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "test_metadata"
+path = "test_metadata.rs"
+
+[dependencies]
+wasmtime = "28"
+serde_cbor = "0.11"
+

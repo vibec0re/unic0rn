@@ -1,0 +1,15 @@
+uuid = "5bfcd540-b146-4142-8401-e595c9e9dc06"
+created_at = "2025-08-17T16:47:57.676538606Z"
+updated_at = "2025-08-17T16:47:57.676538606Z"
+
+[about]
+name = "unic0rn_hello"
+version = "1.0.0"
+author = "CLI User"
+description = "Uploaded via CLI"
+
+[runtime]
+memory_limit = "10MB"
+timeout_seconds = 300
+capabilities = ["stdio"]
+auto_restart = false

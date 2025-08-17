@@ -1,0 +1,16 @@
+[package]
+name = "unic0rn_data"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+serde = { workspace = true }
+serde_cbor = { workspace = true }
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = { workspace = true }
+chrono = { version = "0.4", features = ["serde"] }
+toml = "0.8"

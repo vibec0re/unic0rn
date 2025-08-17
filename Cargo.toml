@@ -1,0 +1,26 @@
+[workspace]
+members = [
+    "unic0rn_data",
+    "unic0rn_server",
+    "unic0rn_web",
+    "unic0rn_hello", "unic0rn_cli", "unic0rn_sdk",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["WebRunner Team"]
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_cbor = "0.11"
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = "1"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+async-trait = "0.1"
+futures = "0.3"
+futures-util = "0.3"

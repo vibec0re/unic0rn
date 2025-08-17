@@ -1,0 +1,185 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+
+// Simple metadata with regular Strings!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppAbout {
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+}
+
+impl AppAbout {
+    pub fn new(name: &str, version: &str, author: &str, description: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            version: version.to_string(),
+            author: author.to_string(),
+            description: description.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppMetadata {
+    pub uuid: Uuid,
+    pub about: AppAbout,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub runtime: RuntimeConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeConfig {
+    pub memory_limit: String,
+    pub timeout_seconds: u64,
+    pub capabilities: Vec<String>,
+    pub auto_restart: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum AppStatus {
+    Stopped,
+    Starting,
+    Running {
+        pid: u32,
+        started_at: DateTime<Utc>,
+    },
+    Stopping,
+    Crashed {
+        error: String,
+        crashed_at: DateTime<Utc>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ServerMessage {
+    AppList(Vec<AppInfo>),
+    AppStarted {
+        uuid: Uuid,
+        pid: u32,
+    },
+    AppStopped {
+        uuid: Uuid,
+        reason: StopReason,
+    },
+    StdioOutput {
+        uuid: Uuid,
+        output_type: OutputType,
+        data: Vec<u8>,
+    },
+    AppAdded {
+        uuid: Uuid,
+    },
+    AppUpdated {
+        uuid: Uuid,
+    },
+    MetadataUpdated {
+        uuid: Uuid,
+    },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ClientMessage {
+    ListApps,
+    GetApp { uuid: Uuid },
+    StartApp { uuid: Uuid },
+    StopApp { uuid: Uuid },
+    RestartApp { uuid: Uuid },
+    AddApp { meta: AppMetadata, wasm: Vec<u8> },
+    UpdateApp { uuid: Uuid, wasm: Vec<u8> },
+    SetMetadata { uuid: Uuid, meta: AppMetadata },
+    DeleteApp { uuid: Uuid },
+    SubscribeToApp { uuid: Uuid },
+    UnsubscribeFromApp { uuid: Uuid },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppInfo {
+    pub metadata: AppMetadata,
+    pub status: AppStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum OutputType {
+    Stdout,
+    Stderr,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum StopReason {
+    UserRequested,
+    Timeout,
+    Crashed(String),
+    MemoryExceeded,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum ErrorCode {
+    AppNotFound = 404,
+    AppAlreadyRunning = 409,
+    AppNotRunning = 410,
+    InvalidWasm = 422,
+    InternalError = 500,
+    PermissionDenied = 403,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("App not found: {0}")]
+    NotFound(Uuid),
+
+    #[error("App already running: {0}")]
+    AlreadyRunning(Uuid),
+
+    #[error("App not running: {0}")]
+    NotRunning(Uuid),
+
+    #[error("Invalid WASM: {0}")]
+    InvalidWasm(String),
+
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("Serialization error: {0}")]
+    Serialization(#[from] serde_cbor::Error),
+
+    #[error("Internal error: {0}")]
+    Internal(String),
+}
+
+impl AppMetadata {
+    pub fn new(name: String, version: String, author: String, description: String) -> Self {
+        let now = Utc::now();
+        Self {
+            uuid: Uuid::new_v4(),
+            about: AppAbout {
+                name,
+                version,
+                author,
+                description,
+            },
+            created_at: now,
+            updated_at: now,
+            runtime: RuntimeConfig::default(),
+        }
+    }
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        Self {
+            memory_limit: "10MB".to_string(),
+            timeout_seconds: 300,
+            capabilities: vec!["stdio".to_string()],
+            auto_restart: false,
+        }
+    }
+}

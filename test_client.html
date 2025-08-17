@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebRunner Test Client</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #1a1a1a; color: #00ff00; }
+        button { margin: 5px; padding: 10px; background: #333; color: #0ff; border: 1px solid #0ff; cursor: pointer; }
+        button:hover { background: #444; }
+        #status { margin: 20px 0; padding: 10px; background: #222; }
+        #output { background: #000; padding: 10px; height: 300px; overflow-y: auto; white-space: pre-wrap; }
+        #file-input { margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <h1>🦄 Unic0rn WebRunner Test</h1>
+    
+    <div id="status">Status: Disconnected</div>
+    
+    <div>
+        <button onclick="connect()">Connect</button>
+        <button onclick="listApps()">List Apps</button>
+        <input type="file" id="file-input" accept=".wasm" onchange="uploadFile(event)">
+    </div>
+    
+    <div id="apps"></div>
+    
+    <h3>Output:</h3>
+    <div id="output"></div>
+    
+    <script>
+        let ws = null;
+        let currentAppId = null;
+        
+        function log(msg) {
+            const output = document.getElementById('output');
+            output.textContent += msg + '\n';
+            output.scrollTop = output.scrollHeight;
+        }
+        
+        function setStatus(msg) {
+            document.getElementById('status').textContent = 'Status: ' + msg;
+        }
+        
+        function connect() {
+            ws = new WebSocket('ws://localhost:3030/ws');
+            ws.binaryType = 'arraybuffer';
+            
+            ws.onopen = () => {
+                setStatus('Connected');
+                log('Connected to server');
+                listApps();
+            };
+            
+            ws.onmessage = async (event) => {
+                // Parse CBOR message
+                try {
+                    // For this test, we'll just log the raw data
+                    log('Received message (binary)');
+                    
+                    // In a real implementation, you'd decode CBOR here
+                    // For now, we'll just parse what we can
+                    const bytes = new Uint8Array(event.data);
+                    
+                    // Simple check for AppList message
+                    if (bytes.length > 10) {
+                        const text = new TextDecoder().decode(bytes);
+                        if (text.includes('AppList')) {
+                            log('Received app list');
+                            document.getElementById('apps').innerHTML = '<div>Apps received (CBOR encoded)</div>';
+                        } else if (text.includes('AppAdded')) {
+                            log('App added successfully!');
+                            listApps();
+                        } else if (text.includes('AppStarted')) {
+                            log('App started!');
+                        } else if (text.includes('StdioOutput')) {
+                            log('App output received');
+                        }
+                    }
+                } catch (e) {
+                    log('Error parsing message: ' + e);
+                }
+            };
+            
+            ws.onerror = (error) => {
+                log('WebSocket error: ' + error);
+                setStatus('Error');
+            };
+            
+            ws.onclose = () => {
+                setStatus('Disconnected');
+                log('Disconnected from server');
+                ws = null;
+            };
+        }
+        
+        function listApps() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('Not connected');
+                return;
+            }
+            
+            // Send ListApps message (would need CBOR encoding in real app)
+            // For testing, we'll send a simple message
+            log('Requesting app list...');
+            
+            // This would need proper CBOR encoding
+            // For now, just demonstrate the connection works
+            const msg = { ListApps: null };
+            log('Would send: ' + JSON.stringify(msg));
+        }
+        
+        function uploadFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('Not connected');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const wasmBytes = new Uint8Array(e.target.result);
+                log('Loaded WASM file: ' + file.name + ' (' + wasmBytes.length + ' bytes)');
+                
+                // Would send AddApp message with CBOR encoding
+                const meta = {
+                    uuid: crypto.randomUUID(),
+                    name: file.name.replace('.wasm', ''),
+                    version: '1.0.0',
+                    author: 'Test User',
+                    description: 'Uploaded WASM app',
+                    created_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                    runtime: {
+                        memory_limit: '10MB',
+                        timeout_seconds: 300,
+                        capabilities: ['stdio'],
+                        auto_restart: false
+                    }
+                };
+                
+                log('Would upload with metadata: ' + JSON.stringify(meta, null, 2));
+                
+                // In real app, would CBOR encode and send
+                // For now, just show what would happen
+                log('NOTE: Full CBOR encoding not implemented in this test client');
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+</html>
