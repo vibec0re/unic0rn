@@ -85,6 +85,11 @@ async fn main() -> Result<()> {
                             app.metadata.about.version,
                             status
                         );
+                        
+                        // Show saved output history
+                        if !app.output_history.is_empty() {
+                            println!("    📜 Saved output: {} lines", app.output_history.len());
+                        }
                     }
                 }
             }

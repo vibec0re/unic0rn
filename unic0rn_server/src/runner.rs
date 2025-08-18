@@ -1,14 +1,16 @@
 use std::sync::Arc;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use tokio::sync::{mpsc, RwLock};
 use tokio::task::JoinHandle;
+use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use wasmtime::{Engine, Module, Store, Linker};
 use wasmtime::Config;
-use wasmtime_wasi::preview1::{self, WasiP1Ctx};
 use wasmtime_wasi::WasiCtxBuilder;
+use wasmtime_wasi::pipe::MemoryOutputPipe;
 use tracing::{info, error};
-use unic0rn_data::{OutputType, AppError};
+use unic0rn_data::{OutputType, AppError, AppManifest};
 
 pub struct WasmRunner {
     engine: Engine,
@@ -36,11 +38,108 @@ impl WasmRunner {
             running_apps: Arc::new(RwLock::new(HashMap::new())),
         }
     }
+    
+    /// Extract manifest from WASI app by running with UCRN_STAGE=manifest
+    pub async fn extract_manifest(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
+        info!("🔍 Extracting manifest from WASI app");
+        
+        let module = Module::new(&self.engine, wasm_bytes)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        
+        // Create restricted WASI context (stdio only!)
+        use wasmtime_wasi::pipe::MemoryOutputPipe;
+        
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        
+        let wasi_ctx = WasiCtxBuilder::new()
+            .stdout(stdout_pipe.clone())
+            // No stderr, no filesystem, no network - just stdout!
+            .env("UCRN_STAGE", "manifest")
+            .build_p1();
+        
+        // Create linker and add WASI Preview 1 imports
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&self.engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        
+        // Create store with WASI context
+        let mut store = Store::new(&self.engine, wasi_ctx);
+        
+        // Instantiate the module
+        let instance = linker.instantiate_async(&mut store, &module).await
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        
+        // Run with 1 second timeout
+        let start_func = instance.get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|_| AppError::InvalidWasm("No _start function found".to_string()))?;
+        
+        let result = timeout(
+            Duration::from_secs(1),
+            start_func.call_async(&mut store, ())
+        ).await;
+        
+        // Ignore timeout/execution errors - we just want the output
+        let _ = result;
+        
+        // Drop store to release pipes
+        drop(store);
+        
+        // Extract output
+        let manifest_text = if let Some(stdout_data) = stdout_pipe.try_into_inner() {
+            String::from_utf8_lossy(&stdout_data).to_string()
+        } else {
+            return Err(AppError::InvalidWasm("No manifest output".to_string()));
+        };
+        
+        info!("📋 Got manifest output: {}", manifest_text);
+        
+        // Parse manifest format
+        Self::parse_manifest(&manifest_text)
+    }
+    
+    fn parse_manifest(text: &str) -> Result<AppManifest, AppError> {
+        let mut lines = text.lines();
+        
+        // Check header
+        let header = lines.next().ok_or_else(|| AppError::InvalidWasm("Empty manifest".to_string()))?;
+        if header != "APPv1" {
+            return Err(AppError::InvalidWasm(format!("Invalid manifest header: {}", header)));
+        }
+        
+        let mut name = None;
+        let mut author = None;
+        let mut contact = None;
+        let mut version = None;
+        let mut description = None;
+        
+        for line in lines {
+            if let Some((key, value)) = line.split_once(": ") {
+                match key {
+                    "NAME" => name = Some(value.to_string()),
+                    "AUTHOR" => author = Some(value.to_string()),
+                    "CONTACT" => contact = Some(value.to_string()),
+                    "VERSION" => version = Some(value.to_string()),
+                    "DESCRIPTION" => description = Some(value.to_string()),
+                    _ => {} // Ignore unknown fields
+                }
+            }
+        }
+        
+        Ok(AppManifest {
+            name: name.unwrap_or_else(|| "Unknown App".to_string()),
+            author: author.unwrap_or_else(|| "Unknown".to_string()),
+            contact: contact.unwrap_or_else(|| "".to_string()),
+            version: version.unwrap_or_else(|| "0.0.0".to_string()),
+            description: description.unwrap_or_else(|| "No description".to_string()),
+        })
+    }
 
     pub async fn start_app(
         &self,
         uuid: Uuid,
         wasm_bytes: Vec<u8>,
+        storage_dir: PathBuf,
         output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
         completion_tx: Option<mpsc::Sender<Uuid>>,
     ) -> Result<u32, AppError> {
@@ -64,6 +163,7 @@ impl WasmRunner {
             let result = Self::run_wasm_app(
                 engine,
                 module,
+                storage_dir,
                 output_tx.clone(),
                 &mut stop_rx,
             ).await;
@@ -106,102 +206,27 @@ impl WasmRunner {
     async fn run_wasm_app(
         engine: Engine,
         module: Module,
+        storage_dir: PathBuf,
         output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
         // WASI-only platform! 100% WASI!
         info!("🚀 Running WASI app with full std support!");
-        Self::run_wasi_app(engine, module, output_tx, stop_rx).await
+        Self::run_wasi_app(engine, module, storage_dir, output_tx, stop_rx).await
     }
     
     async fn run_wasi_app(
         engine: Engine,
         module: Module,
+        storage_dir: PathBuf,
         output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("Running WASI module");
+        info!("🚀 Running WASI module with STREAMING!");
         
-        // Capture WASI output with MemoryOutputPipe
-        use wasmtime_wasi::pipe::MemoryOutputPipe;
-        
-        let stdout_pipe = MemoryOutputPipe::new(8192);
-        let stderr_pipe = MemoryOutputPipe::new(4096);
-        
-        let wasi_ctx = WasiCtxBuilder::new()
-            .stdout(stdout_pipe.clone())
-            .stderr(stderr_pipe.clone())
-            .inherit_env()
-            .inherit_args()
-            .build_p1();
-
-        // Create linker and add WASI Preview 1 imports
-        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
-        preview1::add_to_linker_async(&mut linker, |t| t)?;
-
-        // Create store with WASI context
-        let mut store = Store::new(&engine, wasi_ctx);
-        
-        // Instantiate the module
-        let instance = linker.instantiate_async(&mut store, &module).await?;
-        
-        // Check if this is a WASI library with run_app, or traditional WASI with _start
-        let exec_result = if let Ok(run_app) = instance.get_typed_func::<(), ()>(&mut store, "run_app") {
-            // WASI Library mode! Call run_app instead of _start
-            info!("🚀 Running WASI Library with run_app function!");
-            
-            tokio::select! {
-                result = run_app.call_async(&mut store, ()) => {
-                    result.map(|_| ())
-                }
-                _ = stop_rx.recv() => {
-                    info!("WASI app stop requested");
-                    Ok(())
-                }
-            }
-        } else if let Ok(start_func) = instance.get_typed_func::<(), ()>(&mut store, "_start") {
-            // Traditional WASI command mode
-            info!("Starting WASI app with _start function");
-            
-            tokio::select! {
-                result = start_func.call_async(&mut store, ()) => {
-                    result.map(|_| ())
-                }
-                _ = stop_rx.recv() => {
-                    info!("WASI app stop requested");
-                    Ok(())
-                }
-            }
-        } else {
-            return Err(anyhow::anyhow!("No run_app or _start function found in WASI module"));
-        };
-        
-        // Drop the store to release references to pipes
-        drop(store);
-        
-        // Extract output from MemoryOutputPipe
-        if let Some(stdout_data) = stdout_pipe.try_into_inner() {
-            info!("📤 Captured stdout: {} bytes", stdout_data.len());
-            if !stdout_data.is_empty() {
-                let data = stdout_data.to_vec();
-                info!("🚀 Sending stdout to client: {:?}", String::from_utf8_lossy(&data));
-                let _ = output_tx.send((OutputType::Stdout, data)).await;
-            }
-        } else {
-            info!("⚠️  Could not extract stdout data from pipe");
-        }
-        if let Some(stderr_data) = stderr_pipe.try_into_inner() {
-            info!("📤 Captured stderr: {} bytes", stderr_data.len());
-            if !stderr_data.is_empty() {
-                let _ = output_tx.send((OutputType::Stderr, stderr_data.to_vec())).await;
-            }
-        } else {
-            info!("⚠️  Could not extract stderr data from pipe");
-        }
-        
-        // No need for completion message - WASI output is complete!
-        
-        exec_result
+        // ALWAYS use streaming for better real-time output!
+        // The run_wasi_preview2_app function works for both Preview1 and Preview2
+        Self::run_wasi_preview2_app(engine, module, storage_dir, output_tx, stop_rx).await
     }
 
     pub async fn stop_app(&self, uuid: Uuid) -> Result<(), AppError> {
@@ -225,5 +250,127 @@ impl WasmRunner {
             .iter()
             .map(|(uuid, app)| (*uuid, app.pid))
             .collect()
+    }
+    
+    async fn run_wasi_preview2_app(
+        engine: Engine,
+        module: Module,
+        storage_dir: PathBuf,
+        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+        stop_rx: &mut mpsc::Receiver<()>,
+    ) -> anyhow::Result<()> {
+        info!("🚀🚀 Running Preview2 WASI with REAL-TIME STREAMING!!");
+        
+        // For Preview2, we need to use a component model approach if the module uses component imports
+        // But for now, we'll still use Preview1 with streaming capability
+        // Real Preview2 support would require wasmtime::component::Component
+        
+        // Create streaming writers using AsyncStdoutStream which implements StdoutStream
+        use std::pin::Pin;
+        use std::task::{Context, Poll};
+        use tokio::io::AsyncWrite;
+        use wasmtime_wasi::{AsyncStdoutStream, pipe::AsyncWriteStream};
+        
+        struct StreamWriter {
+            tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+            output_type: OutputType,
+        }
+        
+        impl AsyncWrite for StreamWriter {
+            fn poll_write(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+                buf: &[u8],
+            ) -> Poll<Result<usize, std::io::Error>> {
+                let data = buf.to_vec();
+                let tx = self.tx.clone();
+                let output_type = self.output_type.clone();
+                
+                // Send immediately for real-time streaming!
+                tokio::spawn(async move {
+                    info!("🌊 STREAMING {} bytes in real-time!", data.len());
+                    let _ = tx.send((output_type, data)).await;
+                });
+                
+                Poll::Ready(Ok(buf.len()))
+            }
+            
+            fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+            
+            fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+        
+        let stdout_writer = StreamWriter {
+            tx: output_tx.clone(),
+            output_type: OutputType::Stdout,
+        };
+        
+        let stderr_writer = StreamWriter {
+            tx: output_tx.clone(),
+            output_type: OutputType::Stderr,
+        };
+        
+        // Create AsyncStdoutStream wrappers for streaming output
+        let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
+        let stderr_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
+        
+        // Build context with streaming outputs (Preview1 style but with async streams)
+        use wasmtime_wasi::{DirPerms, FilePerms};
+        
+        let wasi_ctx = if storage_dir.exists() {
+            info!("📁 Providing sandboxed filesystem access to: {:?}", storage_dir);
+            WasiCtxBuilder::new()
+                .stdout(stdout_stream)
+                .stderr(stderr_stream)
+                .inherit_env()
+                .env("UCRN_STAGE", "main")
+                .inherit_args()
+                .preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?
+                .build_p1()
+        } else {
+            WasiCtxBuilder::new()
+                .stdout(stdout_stream)
+                .stderr(stderr_stream)
+                .inherit_env()
+                .env("UCRN_STAGE", "main")
+                .inherit_args()
+                .build_p1()
+        };
+        
+        // Create linker and add WASI Preview 1 imports
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)?;
+        
+        // Create store with WASI context
+        let mut store = Store::new(&engine, wasi_ctx);
+        
+        // Instantiate the module
+        let instance = linker.instantiate_async(&mut store, &module).await?;
+        
+        // Get _start for command apps
+        let start_func = instance.get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|_| anyhow::anyhow!("No _start function found"))?;
+        
+        info!("🚀 Starting WASI app with AsyncWriteStream STREAMING!");
+        
+        let exec_result = tokio::select! {
+            result = start_func.call_async(&mut store, ()) => {
+                result.map(|_| ())
+            }
+            _ = stop_rx.recv() => {
+                info!("WASI app stop requested");
+                Ok(())
+            }
+        };
+        
+        drop(store);
+        info!("✅ WASI app completed with REAL-TIME STREAMING!");
+        
+        exec_result
     }
 }

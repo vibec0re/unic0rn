@@ -38,9 +38,20 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     
     let output_task = tokio::spawn({
         let tx = tx.clone();
+        let state = state.clone();
         async move {
             while let Some((uuid, output_type, data)) = output_rx.recv().await {
                 tracing::info!("📡 Sending StdioOutput to client: {} bytes for app {}", data.len(), uuid);
+                
+                // Save output to repository history
+                state.repository.append_output(uuid, output_type.clone(), data.clone()).await;
+                
+                // Also save stdout to file for persistence
+                if output_type == OutputType::Stdout {
+                    let output_str = String::from_utf8_lossy(&data);
+                    let _ = state.repository.save_output(uuid, &output_str).await;
+                }
+                
                 let _ = tx.send(ServerMessage::StdioOutput {
                     uuid,
                     output_type,
@@ -105,7 +116,20 @@ async fn handle_client_message(
 ) {
     match msg {
         ClientMessage::ListApps => {
-            let apps = state.repository.list_apps().await;
+            let mut apps = state.repository.list_apps().await;
+            
+            // Send output history for each app
+            for app in &apps {
+                // Send all output history lines
+                for output_line in &app.output_history {
+                    let _ = tx.send(ServerMessage::StdioOutput {
+                        uuid: app.metadata.uuid,
+                        output_type: output_line.output_type.clone(),
+                        data: output_line.data.clone(),
+                    }).await;
+                }
+            }
+            
             let _ = tx.send(ServerMessage::AppList(apps)).await;
         }
         
@@ -124,6 +148,9 @@ async fn handle_client_message(
         }
         
         ClientMessage::StartApp { uuid } => {
+            // Clear output history when starting app fresh!
+            state.repository.clear_output_history(uuid).await;
+            
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
                     let (app_tx, mut app_rx) = mpsc::channel::<(OutputType, Vec<u8>)>(100);
@@ -136,7 +163,8 @@ async fn handle_client_message(
                         }
                     });
                     
-                    match state.runner.start_app(uuid, wasm, app_tx, Some(completion_tx.clone())).await {
+                    let storage_dir = state.repository.storage_dir(uuid);
+                    match state.runner.start_app(uuid, wasm, storage_dir, app_tx, Some(completion_tx.clone())).await {
                         Ok(pid) => {
                             let _ = state.repository.update_status(
                                 uuid, 
@@ -209,14 +237,95 @@ async fn handle_client_message(
         
         ClientMessage::SubscribeToApp { uuid } => {
             subscriptions.insert(uuid);
+            
+            // Send output history for this app
+            if let Ok(app) = state.repository.get_app(uuid).await {
+                for output_line in &app.output_history {
+                    let _ = tx.send(ServerMessage::StdioOutput {
+                        uuid: app.metadata.uuid,
+                        output_type: output_line.output_type.clone(),
+                        data: output_line.data.clone(),
+                    }).await;
+                }
+            }
         }
         
         ClientMessage::UnsubscribeFromApp { uuid } => {
             subscriptions.remove(&uuid);
         }
         
-        _ => {
-            warn!("Unhandled message type");
+        // File operations
+        ClientMessage::ListFiles { uuid } => {
+            match state.repository.list_files(uuid).await {
+                Ok(files) => {
+                    let _ = tx.send(ServerMessage::FileList { uuid, files }).await;
+                }
+                Err(_) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::AppNotFound,
+                        message: format!("App {} not found", uuid),
+                    }).await;
+                }
+            }
+        }
+        
+        ClientMessage::UploadFile { uuid, filename, data } => {
+            match state.repository.upload_file(uuid, &filename, &data).await {
+                Ok(()) => {
+                    let _ = tx.send(ServerMessage::FileUploaded { uuid, filename }).await;
+                }
+                Err(e) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: e.to_string(),
+                    }).await;
+                }
+            }
+        }
+        
+        ClientMessage::DownloadFile { uuid, filename } => {
+            match state.repository.download_file(uuid, &filename).await {
+                Ok(data) => {
+                    let _ = tx.send(ServerMessage::FileData { uuid, filename, data }).await;
+                }
+                Err(e) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: e.to_string(),
+                    }).await;
+                }
+            }
+        }
+        
+        ClientMessage::DeleteFile { uuid, filename } => {
+            match state.repository.delete_file(uuid, &filename).await {
+                Ok(()) => {
+                    let _ = tx.send(ServerMessage::FileDeleted { uuid, filename }).await;
+                }
+                Err(e) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: e.to_string(),
+                    }).await;
+                }
+            }
+        }
+        
+        // TODO: Implement these properly
+        ClientMessage::RestartApp { uuid } => {
+            // Stop then start
+            let _ = state.runner.stop_app(uuid).await;
+            // TODO: Auto-restart
+        }
+        
+        ClientMessage::DeleteApp { uuid } => {
+            let _ = state.runner.stop_app(uuid).await;
+            // TODO: Delete from repository
+            let _ = tx.send(ServerMessage::AppList(state.repository.list_apps().await)).await;
+        }
+        
+        ClientMessage::SetMetadata { uuid: _, meta: _ } => {
+            // TODO: Update metadata
         }
     }
 }

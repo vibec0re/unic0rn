@@ -7,3 +7,4 @@ authors.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_cbor = "0.11"
+unic0rn_macros = { path = "../unic0rn_macros" }

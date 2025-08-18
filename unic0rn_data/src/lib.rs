@@ -23,6 +23,27 @@ impl AppAbout {
     }
 }
 
+// App manifest from WASI apps (extracted via UCRN_STAGE=manifest)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppManifest {
+    pub name: String,
+    pub author: String,
+    pub contact: String,
+    pub version: String,
+    pub description: String,
+}
+
+impl From<AppManifest> for AppAbout {
+    fn from(manifest: AppManifest) -> Self {
+        AppAbout {
+            name: manifest.name,
+            version: manifest.version,
+            author: manifest.author,
+            description: manifest.description,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppMetadata {
     pub uuid: Uuid,
@@ -84,6 +105,31 @@ pub enum ServerMessage {
         code: ErrorCode,
         message: String,
     },
+    // File operations
+    FileList {
+        uuid: Uuid,
+        files: Vec<FileInfo>,
+    },
+    FileUploaded {
+        uuid: Uuid,
+        filename: String,
+    },
+    FileData {
+        uuid: Uuid,
+        filename: String,
+        data: Vec<u8>,
+    },
+    FileDeleted {
+        uuid: Uuid,
+        filename: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileInfo {
+    pub name: String,
+    pub size: u64,
+    pub modified: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,12 +145,26 @@ pub enum ClientMessage {
     DeleteApp { uuid: Uuid },
     SubscribeToApp { uuid: Uuid },
     UnsubscribeFromApp { uuid: Uuid },
+    // File operations
+    ListFiles { uuid: Uuid },
+    UploadFile { uuid: Uuid, filename: String, data: Vec<u8> },
+    DownloadFile { uuid: Uuid, filename: String },
+    DeleteFile { uuid: Uuid, filename: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppInfo {
     pub metadata: AppMetadata,
     pub status: AppStatus,
+    #[serde(default)]
+    pub output_history: Vec<OutputLine>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutputLine {
+    pub timestamp: DateTime<Utc>,
+    pub output_type: OutputType,
+    pub data: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

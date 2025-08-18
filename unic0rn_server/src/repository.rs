@@ -1,24 +1,28 @@
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
+use std::sync::Arc;
 use tokio::fs;
 use uuid::Uuid;
 use dashmap::DashMap;
 use unic0rn_data::{AppMetadata, AppInfo, AppStatus, AppError};
 use chrono::Utc;
+use crate::runner::WasmRunner;
 
 pub struct Repository {
     base_path: PathBuf,
     apps: DashMap<Uuid, AppInfo>,
+    runner: Arc<WasmRunner>,
 }
 
 impl Repository {
-    pub async fn new<P: AsRef<Path>>(base_path: P) -> anyhow::Result<Self> {
+    pub async fn new<P: AsRef<Path>>(base_path: P, runner: Arc<WasmRunner>) -> anyhow::Result<Self> {
         let base_path = base_path.as_ref().to_path_buf();
         fs::create_dir_all(&base_path).await?;
         
         let repo = Self {
             base_path,
             apps: DashMap::new(),
+            runner,
         };
         
         repo.scan_directory().await?;
@@ -55,6 +59,7 @@ impl Repository {
         Ok(AppInfo {
             metadata,
             status: AppStatus::Stopped,
+            output_history: Vec::new(),
         })
     }
 
@@ -62,16 +67,17 @@ impl Repository {
         // Validate it's a WASI module
         Self::validate_wasi_module(&wasm)?;
         
-        // Try to extract actual metadata from the WASI app
-        match Self::extract_metadata_from_wasi(&wasm).await {
-            Ok(about) => {
-                // Use extracted metadata
-                tracing::info!("🎉 Successfully extracted metadata: {:?}", about);
-                metadata.about = about;
+        // Extract manifest from WASI app using UCRN_STAGE=manifest
+        match self.runner.extract_manifest(&wasm).await {
+            Ok(manifest) => {
+                // Use extracted manifest
+                tracing::info!("🎉 Extracted manifest: name={}, author={}, contact={}", 
+                    manifest.name, manifest.author, manifest.contact);
+                metadata.about = manifest.into();  // Convert AppManifest to AppAbout
             },
             Err(e) => {
                 // Keep user-provided metadata as fallback
-                tracing::info!("Using user-provided metadata: {}", e);
+                tracing::warn!("Could not extract manifest, using user-provided metadata: {}", e);
             }
         }
         
@@ -79,6 +85,11 @@ impl Repository {
         let app_dir = self.app_dir(uuid);
         
         fs::create_dir_all(&app_dir).await?;
+        
+        // Create storage directory for user files
+        let storage_dir = app_dir.join("storage");
+        fs::create_dir_all(&storage_dir).await?;
+        tracing::info!("📁 Created storage directory: {:?}", storage_dir);
         
         let wasm_path = app_dir.join("app.wasm");
         fs::write(wasm_path, &wasm).await?;
@@ -95,6 +106,7 @@ impl Repository {
         let info = AppInfo {
             metadata,
             status: AppStatus::Stopped,
+            output_history: Vec::new(),
         };
         
         self.apps.insert(uuid, info);
@@ -108,103 +120,19 @@ impl Repository {
         let module = Module::new(&engine, wasm)
             .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
         
-        // Check if it's a WASI binary (has WASI imports) OR a WASI library (has run_app export)
+        // Pure WASI Command applications only!
         let has_wasi_imports = module.imports().any(|import| import.module() == "wasi_snapshot_preview1");
-        let has_run_app = module.exports().any(|export| export.name() == "run_app");
+        let has_start = module.exports().any(|export| export.name() == "_start");
         
-        if !has_wasi_imports && !has_run_app {
-            return Err(AppError::InvalidWasm("Only WASI apps supported! Build as WASI binary (--target wasm32-wasip1) or WASI library (cdylib with run_app export)".to_string()));
+        if !has_wasi_imports || !has_start {
+            return Err(AppError::InvalidWasm(
+                "Only pure WASI Command applications supported! Build with --target wasm32-wasip1".to_string()
+            ));
         }
         
-        // Prefer WASI libraries over binaries
-        if has_run_app {
-            tracing::info!("✨ Detected WASI Library with run_app export!");
-        } else {
-            tracing::info!("📦 Detected WASI Binary with WASI imports");
-        }
+        tracing::info!("✅ Valid WASI Command application detected!");
         
         Ok(())
-    }
-    
-    async fn extract_metadata_from_wasi(wasm: &[u8]) -> Result<unic0rn_data::AppAbout, AppError> {
-        use wasmtime::{Engine, Module, Store, Linker, Config};
-        use wasmtime_wasi::{WasiCtxBuilder, preview1::WasiP1Ctx};
-        use wasmtime_wasi::preview1;
-        use unic0rn_data::AppAbout;
-        
-        // Create engine with async support for WASI
-        let mut config = Config::new();
-        config.async_support(true);
-        let engine = Engine::new(&config)
-            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
-        
-        let module = Module::new(&engine, wasm)
-            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
-        
-        // Build minimal WASI context with special env var for metadata extraction
-        use wasmtime_wasi::pipe::MemoryOutputPipe;
-        let stdout_pipe = MemoryOutputPipe::new(4096);  // Capture metadata output
-        let wasi_ctx = WasiCtxBuilder::new()
-            .stdout(stdout_pipe.clone())  // Capture stdout
-            .stderr(MemoryOutputPipe::new(1024))  // Discard errors
-            .env("UNIC0RN_EXTRACT_METADATA", "1")  // Signal metadata extraction mode
-            .build_p1();
-        
-        // Create linker and add WASI imports
-        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
-        preview1::add_to_linker_async(&mut linker, |t| t)
-            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
-        
-        // Create store and instantiate
-        let mut store = Store::new(&engine, wasi_ctx);
-        let instance = linker.instantiate_async(&mut store, &module).await
-            .map_err(|e| AppError::InvalidWasm(format!("Failed to instantiate: {}", e)))?;
-        
-        // Try to call the exported get_app_about function - now returns AppBuffer!
-        if let Ok(get_app_about) = instance.get_typed_func::<(), (i32, i32)>(&mut store, "get_app_about") {
-            tracing::debug!("🎯 Found get_app_about function!");
-            
-            // Call the function to get AppBuffer (ptr, size)
-            match get_app_about.call_async(&mut store, ()).await {
-                Ok((ptr, size)) => {
-                    tracing::debug!("get_app_about returned AppBuffer: ptr={}, size={}", ptr, size);
-                    
-                    // Get memory and read the CBOR data from AppBuffer
-                    if let Some(memory) = instance.get_memory(&mut store, "memory") {
-                        let data = memory.data(&store);
-                        let ptr = ptr as usize;
-                        let size = size as usize;
-                        
-                        if ptr + size <= data.len() {
-                            let metadata_bytes = &data[ptr..ptr + size];
-                            
-                            // Deserialize CBOR from AppBuffer data
-                            match serde_cbor::from_slice::<AppAbout>(metadata_bytes) {
-                                Ok(about) => {
-                                    tracing::info!("🎉 Successfully extracted metadata via AppBuffer: {:?}", about);
-                                    return Ok(about);
-                                }
-                                Err(e) => {
-                                    tracing::debug!("Failed to parse CBOR from AppBuffer: {}", e);
-                                }
-                            }
-                        } else {
-                            tracing::debug!("Invalid AppBuffer range: ptr={}, size={}, mem_size={}", ptr, size, data.len());
-                        }
-                    } else {
-                        tracing::debug!("No memory export found");
-                    }
-                }
-                Err(e) => {
-                    tracing::debug!("Failed to call get_app_about: {}", e);
-                }
-            }
-        } else {
-            tracing::debug!("No get_app_about function found - using fallback");
-        }
-        
-        // If extraction failed, return error
-        Err(AppError::InvalidWasm("No get_app_about function exported (build as WASI library with cdylib)".to_string()))
     }
 
     pub async fn update_app(&self, uuid: Uuid, wasm: Vec<u8>) -> Result<(), AppError> {
@@ -221,9 +149,10 @@ impl Repository {
         
         // Try to extract updated metadata
         if let Some(mut info) = self.apps.get_mut(&uuid) {
-            // Try to extract actual metadata from the updated WASI app
-            if let Ok(about) = Self::extract_metadata_from_wasi(&wasm).await {
-                info.metadata.about = about;
+            // Try to extract manifest from the updated WASI app
+            if let Ok(manifest) = self.runner.extract_manifest(&wasm).await {
+                tracing::info!("🎉 Updated manifest from WASI app");
+                info.metadata.about = manifest.into();
             }
             info.metadata.updated_at = Utc::now();
             
@@ -247,6 +176,26 @@ impl Repository {
         self.apps.iter()
             .map(|entry| entry.value().clone())
             .collect()
+    }
+    
+    pub async fn append_output(&self, uuid: Uuid, output_type: unic0rn_data::OutputType, data: Vec<u8>) {
+        use unic0rn_data::OutputLine;
+        use chrono::Utc;
+        
+        if let Some(mut app) = self.apps.get_mut(&uuid) {
+            let output_line = OutputLine {
+                timestamp: Utc::now(),
+                output_type,
+                data,
+            };
+            app.output_history.push(output_line);
+        }
+    }
+    
+    pub async fn clear_output_history(&self, uuid: Uuid) {
+        if let Some(mut app) = self.apps.get_mut(&uuid) {
+            app.output_history.clear();
+        }
     }
 
     pub async fn delete_app(&self, uuid: Uuid) -> Result<(), AppError> {
@@ -280,5 +229,92 @@ impl Repository {
 
     fn app_dir(&self, uuid: Uuid) -> PathBuf {
         self.base_path.join(uuid.to_string())
+    }
+    
+    pub fn storage_dir(&self, uuid: Uuid) -> PathBuf {
+        self.app_dir(uuid).join("storage")
+    }
+    
+    pub async fn list_files(&self, uuid: Uuid) -> Result<Vec<unic0rn_data::FileInfo>, AppError> {
+        if !self.apps.contains_key(&uuid) {
+            return Err(AppError::NotFound(uuid));
+        }
+        
+        let storage_dir = self.storage_dir(uuid);
+        let mut files = Vec::new();
+        
+        if storage_dir.exists() {
+            let mut entries = fs::read_dir(&storage_dir).await?;
+            while let Some(entry) = entries.next_entry().await? {
+                if let Ok(metadata) = entry.metadata().await {
+                    if metadata.is_file() {
+                        files.push(unic0rn_data::FileInfo {
+                            name: entry.file_name().to_string_lossy().to_string(),
+                            size: metadata.len(),
+                            modified: Utc::now(), // Simplified for now
+                        });
+                    }
+                }
+            }
+        }
+        
+        Ok(files)
+    }
+    
+    pub async fn upload_file(&self, uuid: Uuid, filename: &str, data: &[u8]) -> Result<(), AppError> {
+        if !self.apps.contains_key(&uuid) {
+            return Err(AppError::NotFound(uuid));
+        }
+        
+        // Sanitize filename - only allow simple filenames
+        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
+        
+        let file_path = self.storage_dir(uuid).join(&safe_filename);
+        fs::write(file_path, data).await?;
+        
+        Ok(())
+    }
+    
+    pub async fn download_file(&self, uuid: Uuid, filename: &str) -> Result<Vec<u8>, AppError> {
+        if !self.apps.contains_key(&uuid) {
+            return Err(AppError::NotFound(uuid));
+        }
+        
+        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
+        let file_path = self.storage_dir(uuid).join(&safe_filename);
+        
+        let data = fs::read(file_path).await?;
+        Ok(data)
+    }
+    
+    pub async fn delete_file(&self, uuid: Uuid, filename: &str) -> Result<(), AppError> {
+        if !self.apps.contains_key(&uuid) {
+            return Err(AppError::NotFound(uuid));
+        }
+        
+        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
+        let file_path = self.storage_dir(uuid).join(&safe_filename);
+        
+        fs::remove_file(file_path).await?;
+        Ok(())
+    }
+    
+    pub async fn save_output(&self, uuid: Uuid, output: &str) -> Result<(), AppError> {
+        let app_dir = self.app_dir(uuid);
+        let output_path = app_dir.join("app.output");
+        fs::write(output_path, output).await?;
+        Ok(())
+    }
+    
+    pub async fn load_output(&self, uuid: Uuid) -> Result<Option<String>, AppError> {
+        let app_dir = self.app_dir(uuid);
+        let output_path = app_dir.join("app.output");
+        
+        if output_path.exists() {
+            let output = fs::read_to_string(output_path).await?;
+            Ok(Some(output))
+        } else {
+            Ok(None)
+        }
     }
 }

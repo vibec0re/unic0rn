@@ -2969,11 +2969,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "unic0rn_macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.106",
+]
+
+[[package]]
 name = "unic0rn_sdk"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_cbor",
+ "unic0rn_macros",
 ]
 
 [[package]]

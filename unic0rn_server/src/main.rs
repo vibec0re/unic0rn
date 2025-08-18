@@ -32,8 +32,8 @@ async fn main() -> anyhow::Result<()> {
         .with_line_number(true)
         .init();
 
-    let repository = Arc::new(Repository::new("./repository").await?);
     let runner = Arc::new(WasmRunner::new());
+    let repository = Arc::new(Repository::new("./repository", runner.clone()).await?);
     
     let app_state = AppState {
         repository,
