@@ -669,7 +669,7 @@ impl App {
                                     onclick={ctx.link().callback(move |_| Msg::StopApp(uuid))}
                                     class="cyber-btn danger"
                                 >
-                                    {"[■ STOP]"}
+                                    {"[■ ST0P]"}
                                 </button>
                             </>
                         }
@@ -682,6 +682,29 @@ impl App {
                                 >
                                     {"[▶ RUN]"}
                                 </button>
+                                <label 
+                                    class="cyber-btn"
+                                    style="background: var(--cyber-cyan); color: var(--void-black); cursor: pointer; display: inline-block;"
+                                >
+                                    {"[⚡ UPD]"}
+                                    <input 
+                                        type="file"
+                                        accept=".wasm"
+                                        style="display: none;"
+                                        onchange={
+                                            let link = ctx.link().clone();
+                                            move |e: Event| {
+                                                let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                                                if let Some(files) = input.files() {
+                                                    if let Some(file) = files.item(0) {
+                                                        link.send_message(Msg::UpdateApp(uuid));
+                                                        link.send_message(Msg::FileDropped(file));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    />
+                                </label>
                                 <button
                                     onclick={ctx.link().callback(move |_| {
                                         if web_sys::window().unwrap().confirm_with_message("D3L3T3 TH1S 4PP F0R3V3R?").unwrap_or(false) {
