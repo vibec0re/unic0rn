@@ -43,6 +43,7 @@ pub struct App {
     app_files: std::collections::HashMap<Uuid, Vec<unic0rn_data::FileInfo>>,
     viewing_file: Option<(Uuid, String, String)>, // (app_uuid, filename, content)
     selected_app: Option<Uuid>,
+    app_metrics: std::collections::HashMap<Uuid, unic0rn_data::ResourceStats>,
 }
 
 impl Component for App {
@@ -78,6 +79,7 @@ impl Component for App {
             app_files: std::collections::HashMap::new(),
             viewing_file: None,
             selected_app,
+            app_metrics: std::collections::HashMap::new(),
         }
     }
 
@@ -230,6 +232,9 @@ impl Component for App {
                     ServerMessage::FileDeleted { uuid, filename: _ } => {
                         // Refresh file list
                         ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                    }
+                    ServerMessage::ResourceMetrics { uuid, metrics } => {
+                        self.app_metrics.insert(uuid, metrics);
                     }
                     _ => {}
                 }
@@ -593,12 +598,23 @@ impl App {
                             {format!("by {}", &app.metadata.about.author)}
                         </div>
                     </div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted);">
+                    <div style="font-size: 0.65rem; color: var(--text-muted); text-align: right;">
                         {match &app.status {
                             AppStatus::Running { .. } => "[RUNNING]",
                             AppStatus::Stopped => "[STOPPED]",
                             AppStatus::Crashed { .. } => "[CRASHED]",
                             _ => "[UNKNOWN]",
+                        }}
+                        {if let Some(metrics) = self.app_metrics.get(&uuid) {
+                            html! {
+                                <div style="color: var(--matrix-green); margin-top: 0.25rem;">
+                                    {format!("MEM: {:.1}MB", metrics.memory_bytes as f64 / 1_048_576.0)}
+                                    <br/>
+                                    {format!("CPU: {}ms", metrics.cpu_time_ms)}
+                                </div>
+                            }
+                        } else {
+                            html! {}
                         }}
                     </div>
                 </div>
@@ -912,7 +928,63 @@ impl App {
                     </div>
                 </div>
                 
-                {if is_running || self.terminal_outputs.contains_key(&uuid) {
+                {if is_running {
+                    if let Some(metrics) = self.app_metrics.get(&uuid) {
+                        html! {
+                            <>
+                                <div style="border-top: 1px solid var(--grid-lines); padding: 0.5rem; background: var(--void-black); font-family: monospace; font-size: 0.7rem;">
+                                    <div style="color: var(--matrix-green); margin-bottom: 0.5rem;">{"[REALTIME METRICS]"}</div>
+                                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                                        <div>
+                                            <div style="color: var(--cyber-cyan);">{"MEMORY"}</div>
+                                            <div style="color: var(--success-green);">
+                                                {format!("{:.2} MB", metrics.memory_bytes as f64 / 1_048_576.0)}
+                                            </div>
+                                            <div style="color: var(--text-muted); font-size: 0.6rem;">
+                                                {format!("/ {:.0} MB", metrics.memory_limit as f64 / 1_048_576.0)}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--cyber-cyan);">{"CPU TIME"}</div>
+                                            <div style="color: var(--warning-amber);">
+                                                {format!("{} ms", metrics.cpu_time_ms)}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--cyber-cyan);">{"FUEL"}</div>
+                                            {if let Some(fuel) = metrics.fuel_remaining {
+                                                html! {
+                                                    <div style="color: var(--matrix-green);">
+                                                        {format!("{:.0}M", fuel as f64 / 1_000_000.0)}
+                                                    </div>
+                                                }
+                                            } else {
+                                                html! {
+                                                    <div style="color: var(--text-muted);">{"N/A"}</div>
+                                                }
+                                            }}
+                                        </div>
+                                    </div>
+                                </div>
+                                {if self.terminal_outputs.contains_key(&uuid) {
+                                    html! {
+                                        <div class="border-t border-gray-700">
+                                            {self.render_terminal(&uuid)}
+                                        </div>
+                                    }
+                                } else {
+                                    html! {}
+                                }}
+                            </>
+                        }
+                    } else {
+                        html! {
+                            <div class="border-t border-gray-700">
+                                {self.render_terminal(&uuid)}
+                            </div>
+                        }
+                    }
+                } else if self.terminal_outputs.contains_key(&uuid) {
                     html! {
                         <div class="border-t border-gray-700">
                             {self.render_terminal(&uuid)}

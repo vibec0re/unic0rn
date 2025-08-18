@@ -1,9 +1,11 @@
 use axum::extract::ws::{WebSocket, Message};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, RwLock};
 use futures::{SinkExt, StreamExt};
 use uuid::Uuid;
 use tracing::{info, error, warn};
 use std::collections::HashSet;
+use std::sync::Arc;
+use tokio::time::Duration;
 use unic0rn_data::{
     ServerMessage, ClientMessage, AppStatus, OutputType, 
     StopReason, ErrorCode
@@ -18,6 +20,10 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     let (completion_tx, mut completion_rx) = mpsc::channel::<Uuid>(100);
     
     let mut subscriptions: HashSet<Uuid> = HashSet::new();
+    let mut metrics_subscriptions: HashSet<Uuid> = HashSet::new();
+    
+    let metrics_subs = Arc::new(RwLock::new(HashSet::<Uuid>::new()));
+    let metrics_subs_for_polling = metrics_subs.clone();
     
     let send_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -61,6 +67,28 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         }
     });
     
+    // Metrics polling task - sends metrics every 500ms for subscribed apps
+    let metrics_task = tokio::spawn({
+        let tx = tx.clone();
+        let state = state.clone();
+        
+        async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(500));
+            loop {
+                interval.tick().await;
+                let subs = metrics_subs_for_polling.read().await;
+                for uuid in subs.iter() {
+                    if let Some(metrics) = state.runner.get_metrics(*uuid).await {
+                        let _ = tx.send(ServerMessage::ResourceMetrics {
+                            uuid: *uuid,
+                            metrics,
+                        }).await;
+                    }
+                }
+            }
+        }
+    });
+    
     let completion_task = tokio::spawn({
         let tx = tx.clone();
         let state = state.clone();
@@ -87,7 +115,8 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
                             &tx, 
                             &output_tx,
                             &completion_tx,
-                            &mut subscriptions
+                            &mut subscriptions,
+                            &metrics_subs
                         ).await;
                     }
                 }
@@ -99,6 +128,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
 
     send_task.abort();
     output_task.abort();
+    metrics_task.abort();
     completion_task.abort();
     
     for uuid in subscriptions {
@@ -113,6 +143,7 @@ async fn handle_client_message(
     output_tx: &mpsc::Sender<(Uuid, OutputType, Vec<u8>)>,
     completion_tx: &mpsc::Sender<Uuid>,
     subscriptions: &mut HashSet<Uuid>,
+    metrics_subs: &Arc<RwLock<HashSet<Uuid>>>,
 ) {
     match msg {
         ClientMessage::ListApps => {
@@ -143,6 +174,9 @@ async fn handle_client_message(
             state.repository.clear_output_history(uuid).await;
             // Also clear saved output file
             let _ = state.repository.clear_saved_output(uuid).await;
+            
+            // Subscribe to metrics for this app
+            metrics_subs.write().await.insert(uuid);
             
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
@@ -185,6 +219,9 @@ async fn handle_client_message(
         ClientMessage::StopApp { uuid } => {
             // Always try to stop, even if we think it's not running
             let stop_result = state.runner.stop_app(uuid).await;
+            
+            // Unsubscribe from metrics
+            metrics_subs.write().await.remove(&uuid);
             
             // Always update status to stopped regardless of result
             let _ = state.repository.update_status(uuid, AppStatus::Stopped);

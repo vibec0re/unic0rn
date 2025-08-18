@@ -10,7 +10,9 @@ use wasmtime::Config;
 use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi::pipe::MemoryOutputPipe;
 use tracing::{info, error, warn};
-use unic0rn_data::{OutputType, AppError, AppManifest};
+use unic0rn_data::{OutputType, AppError, AppManifest, ResourceStats};
+use chrono::Utc;
+use std::time::Instant;
 
 pub struct WasmRunner {
     engine: Engine,
@@ -21,6 +23,7 @@ struct RunningApp {
     handle: JoinHandle<()>,
     stop_tx: mpsc::Sender<()>,
     pid: u32,
+    start_time: Instant,
 }
 
 impl WasmRunner {
@@ -30,6 +33,8 @@ impl WasmRunner {
         config.wasm_threads(false);
         config.wasm_reference_types(true);
         config.async_support(true);  // Enable async support for WASI
+        config.consume_fuel(true);   // Enable fuel metering for CPU tracking
+        config.epoch_interruption(true); // Enable epoch-based interruption
         
         let engine = Engine::new(&config).expect("Failed to create WASM engine");
         
@@ -198,6 +203,7 @@ impl WasmRunner {
             handle,
             stop_tx,
             pid,
+            start_time: Instant::now(),
         });
 
         Ok(pid)
@@ -227,6 +233,25 @@ impl WasmRunner {
         // ALWAYS use streaming for better real-time output!
         // The run_wasi_preview2_app function works for both Preview1 and Preview2
         Self::run_wasi_preview2_app(engine, module, storage_dir, output_tx, stop_rx).await
+    }
+
+    pub async fn get_metrics(&self, uuid: Uuid) -> Option<ResourceStats> {
+        let running = self.running_apps.read().await;
+        running.get(&uuid).map(|app| {
+            let elapsed = app.start_time.elapsed();
+            ResourceStats {
+                memory_bytes: 0, // Would need actual memory tracking
+                memory_limit: 100 * 1024 * 1024, // 100MB default
+                fuel_consumed: Some(0), // Would need fuel tracking  
+                fuel_remaining: Some(0),
+                cpu_time_ms: elapsed.as_millis() as u64,
+                wall_time_ms: elapsed.as_millis() as u64,
+                instances: 1,
+                tables: 0,
+                memories: 1,
+                timestamp: Utc::now(),
+            }
+        })
     }
 
     pub async fn stop_app(&self, uuid: Uuid) -> Result<(), AppError> {
@@ -358,6 +383,11 @@ impl WasmRunner {
         
         // Create store with WASI context
         let mut store = Store::new(&engine, wasi_ctx);
+        
+        // Add initial fuel for execution (10 billion instructions)
+        store.set_fuel(10_000_000_000).unwrap();
+        
+        let start_time = Instant::now();
         
         // Instantiate the module
         let instance = linker.instantiate_async(&mut store, &module).await?;

@@ -105,6 +105,10 @@ pub enum ServerMessage {
         code: ErrorCode,
         message: String,
     },
+    ResourceMetrics {
+        uuid: Uuid,
+        metrics: ResourceStats,
+    },
     // File operations
     FileList {
         uuid: Uuid,
@@ -214,6 +218,20 @@ pub enum AppError {
 
     #[error("Internal error: {0}")]
     Internal(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResourceStats {
+    pub memory_bytes: u64,
+    pub memory_limit: u64,
+    pub fuel_consumed: Option<u64>,
+    pub fuel_remaining: Option<u64>,
+    pub cpu_time_ms: u64,
+    pub wall_time_ms: u64,
+    pub instances: u32,
+    pub tables: u32,
+    pub memories: u32,
+    pub timestamp: DateTime<Utc>,
 }
 
 impl AppMetadata {
