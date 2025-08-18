@@ -684,7 +684,7 @@ impl App {
                                 </button>
                                 <label 
                                     class="cyber-btn"
-                                    style="background: var(--cyber-cyan); color: var(--void-black); cursor: pointer; display: inline-block;"
+                                    style="cursor: pointer;"
                                 >
                                     {"[⚡ UPD]"}
                                     <input 
