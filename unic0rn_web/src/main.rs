@@ -684,7 +684,7 @@ impl App {
                                 </button>
                                 <label 
                                     class="cyber-btn"
-                                    style="cursor: pointer;"
+                                    style="cursor: pointer; display: flex; align-items: center; justify-content: center;"
                                 >
                                     {"[⚡ UPD]"}
                                     <input 
