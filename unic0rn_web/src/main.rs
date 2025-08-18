@@ -474,11 +474,6 @@ impl Component for App {
                             >
                                 {"[+] NEW_APP"}
                             </button>
-                            <input 
-                                type="text" 
-                                placeholder="▼ FILTER______" 
-                                style="width: 100%; padding: 0.5rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--text-primary); margin-bottom: 0.5rem;"
-                            />
                         </div>
                         <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
                             {for self.apps.iter().map(|app| self.render_app_item(ctx, app))}
