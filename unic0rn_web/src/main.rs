@@ -606,11 +606,19 @@ impl App {
                             _ => "[UNKNOWN]",
                         }}
                         {if let Some(metrics) = self.app_metrics.get(&uuid) {
+                            let runtime_secs = metrics.wall_time_ms / 1000;
+                            let runtime_str = if runtime_secs < 60 {
+                                format!("{}s", runtime_secs)
+                            } else if runtime_secs < 3600 {
+                                format!("{}m{}s", runtime_secs / 60, runtime_secs % 60)
+                            } else {
+                                format!("{}h{}m", runtime_secs / 3600, (runtime_secs % 3600) / 60)
+                            };
                             html! {
-                                <div style="color: var(--matrix-green); margin-top: 0.25rem;">
-                                    {format!("MEM: {:.1}MB", metrics.memory_bytes as f64 / 1_048_576.0)}
+                                <div style="color: var(--matrix-green); margin-top: 0.25rem; font-size: 0.6rem;">
+                                    {format!("MEM: {:.1}M", metrics.memory_bytes as f64 / 1_048_576.0)}
                                     <br/>
-                                    {format!("CPU: {}ms", metrics.cpu_time_ms)}
+                                    {format!("TIME: {}", runtime_str)}
                                 </div>
                             }
                         } else {
@@ -934,7 +942,7 @@ impl App {
                             <>
                                 <div style="border-top: 1px solid var(--grid-lines); padding: 0.5rem; background: var(--void-black); font-family: monospace; font-size: 0.7rem;">
                                     <div style="color: var(--matrix-green); margin-bottom: 0.5rem;">{"[REALTIME METRICS]"}</div>
-                                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 0.5rem;">
                                         <div>
                                             <div style="color: var(--cyber-cyan);">{"MEMORY"}</div>
                                             <div style="color: var(--success-green);">
@@ -949,20 +957,56 @@ impl App {
                                             <div style="color: var(--warning-amber);">
                                                 {format!("{} ms", metrics.cpu_time_ms)}
                                             </div>
+                                            <div style="color: var(--text-muted); font-size: 0.6rem;">
+                                                {format!("({:.1}%)", (metrics.cpu_time_ms as f64 / metrics.wall_time_ms as f64) * 100.0)}
+                                            </div>
                                         </div>
                                         <div>
-                                            <div style="color: var(--cyber-cyan);">{"FUEL"}</div>
-                                            {if let Some(fuel) = metrics.fuel_remaining {
-                                                html! {
-                                                    <div style="color: var(--matrix-green);">
-                                                        {format!("{:.0}M", fuel as f64 / 1_000_000.0)}
-                                                    </div>
-                                                }
-                                            } else {
-                                                html! {
-                                                    <div style="color: var(--text-muted);">{"N/A"}</div>
-                                                }
-                                            }}
+                                            <div style="color: var(--cyber-cyan);">{"RUNTIME"}</div>
+                                            <div style="color: var(--matrix-green);">
+                                                {{
+                                                    let secs = metrics.wall_time_ms / 1000;
+                                                    if secs < 60 {
+                                                        format!("{}s", secs)
+                                                    } else if secs < 3600 {
+                                                        format!("{}m {}s", secs / 60, secs % 60)
+                                                    } else {
+                                                        format!("{}h {}m", secs / 3600, (secs % 3600) / 60)
+                                                    }
+                                                }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div style="border-top: 1px solid var(--grid-lines); padding-top: 0.5rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem;">
+                                        <div>
+                                            <div style="color: var(--cyber-cyan); font-size: 0.6rem;">{"FS USAGE"}</div>
+                                            <div style="color: var(--text-muted); font-size: 0.65rem;">
+                                                {{
+                                                    let files = self.app_files.get(&uuid).map(|f| f.len()).unwrap_or(0);
+                                                    let total_size: u64 = self.app_files.get(&uuid)
+                                                        .map(|files| files.iter().map(|f| f.size).sum())
+                                                        .unwrap_or(0);
+                                                    format!("{} files / {:.1}KB", files, total_size as f64 / 1024.0)
+                                                }}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--cyber-cyan); font-size: 0.6rem;">{"INSTANCES"}</div>
+                                            <div style="color: var(--text-muted); font-size: 0.65rem;">
+                                                {format!("{}", metrics.instances)}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--cyber-cyan); font-size: 0.6rem;">{"TABLES"}</div>
+                                            <div style="color: var(--text-muted); font-size: 0.65rem;">
+                                                {format!("{}", metrics.tables)}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--cyber-cyan); font-size: 0.6rem;">{"MEMORIES"}</div>
+                                            <div style="color: var(--text-muted); font-size: 0.65rem;">
+                                                {format!("{}", metrics.memories)}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

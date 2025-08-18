@@ -149,10 +149,21 @@ async fn handle_client_message(
         ClientMessage::ListApps => {
             let apps = state.repository.list_apps().await;
             
-            // Output history is already streamed live during execution
-            // We only send the app list, not the history to avoid duplication
+            // Send app list first
+            let _ = tx.send(ServerMessage::AppList(apps.clone())).await;
             
-            let _ = tx.send(ServerMessage::AppList(apps)).await;
+            // Then send output history for any running apps (for reconnects)
+            for app in apps {
+                if matches!(app.status, AppStatus::Running { .. }) && !app.output_history.is_empty() {
+                    for output_line in &app.output_history {
+                        let _ = tx.send(ServerMessage::StdioOutput {
+                            uuid: app.metadata.uuid,
+                            output_type: output_line.output_type.clone(),
+                            data: output_line.data.clone(),
+                        }).await;
+                    }
+                }
+            }
         }
         
         ClientMessage::GetApp { uuid } => {
@@ -268,8 +279,19 @@ async fn handle_client_message(
         ClientMessage::SubscribeToApp { uuid } => {
             subscriptions.insert(uuid);
             
-            // Don't send output history on subscribe - we stream it live
-            // History is only needed on page refresh (ListApps)
+            // Send output history if app is running (for reconnects/reloads)
+            if let Ok(app_info) = state.repository.get_app(uuid).await {
+                if matches!(app_info.status, AppStatus::Running { .. }) {
+                    // Send existing output history for running apps
+                    for output_line in &app_info.output_history {
+                        let _ = tx.send(ServerMessage::StdioOutput {
+                            uuid,
+                            output_type: output_line.output_type.clone(),
+                            data: output_line.data.clone(),
+                        }).await;
+                    }
+                }
+            }
         }
         
         ClientMessage::UnsubscribeFromApp { uuid } => {
