@@ -3,7 +3,7 @@ use tokio::sync::{mpsc, RwLock};
 use futures::{SinkExt, StreamExt};
 use uuid::Uuid;
 use tracing::{info, error, warn};
-use std::collections::HashSet;
+use std::collections::{HashSet, HashMap};
 use std::sync::Arc;
 use tokio::time::Duration;
 use unic0rn_data::{
@@ -16,7 +16,6 @@ use crate::AppState;
 pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<ServerMessage>(100);
-    let (output_tx, mut output_rx) = mpsc::channel::<(Uuid, OutputType, Vec<u8>)>(100);
     let (completion_tx, mut completion_rx) = mpsc::channel::<Uuid>(100);
     
     let mut subscriptions: HashSet<Uuid> = HashSet::new();
@@ -42,27 +41,36 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         }
     });
     
+    // Output polling task - polls repository for new output
+    let output_subs = Arc::new(RwLock::new(HashSet::<Uuid>::new()));
+    let output_subs_for_polling = output_subs.clone();
+    let output_last_index = Arc::new(RwLock::new(HashMap::<Uuid, usize>::new()));
+    let output_last_index_for_polling = output_last_index.clone();
+    
     let output_task = tokio::spawn({
         let tx = tx.clone();
         let state = state.clone();
         async move {
-            while let Some((uuid, output_type, data)) = output_rx.recv().await {
-                tracing::info!("📡 Sending StdioOutput to client: {} bytes for app {}", data.len(), uuid);
-                
-                // Save output to repository history
-                state.repository.append_output(uuid, output_type.clone(), data.clone()).await;
-                
-                // Also save stdout to file for persistence
-                if output_type == OutputType::Stdout {
-                    let output_str = String::from_utf8_lossy(&data);
-                    let _ = state.repository.save_output(uuid, &output_str).await;
+            let mut interval = tokio::time::interval(Duration::from_millis(100)); // Poll every 100ms
+            loop {
+                interval.tick().await;
+                let subs = output_subs_for_polling.read().await;
+                for uuid in subs.iter() {
+                    if let Ok(app_info) = state.repository.get_app(*uuid).await {
+                        let mut last_indices = output_last_index_for_polling.write().await;
+                        let last_index = last_indices.get(uuid).copied().unwrap_or(0);
+                        
+                        // Send any new output lines since last index
+                        for (i, output_line) in app_info.output_history.iter().enumerate().skip(last_index) {
+                            let _ = tx.send(ServerMessage::StdioOutput {
+                                uuid: *uuid,
+                                output_type: output_line.output_type.clone(),
+                                data: output_line.data.clone(),
+                            }).await;
+                            last_indices.insert(*uuid, i + 1);
+                        }
+                    }
                 }
-                
-                let _ = tx.send(ServerMessage::StdioOutput {
-                    uuid,
-                    output_type,
-                    data,
-                }).await;
             }
         }
     });
@@ -113,10 +121,11 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
                             client_msg, 
                             &state, 
                             &tx, 
-                            &output_tx,
                             &completion_tx,
                             &mut subscriptions,
-                            &metrics_subs
+                            &metrics_subs,
+                            &output_subs,
+                            &output_last_index
                         ).await;
                     }
                 }
@@ -131,19 +140,21 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     metrics_task.abort();
     completion_task.abort();
     
-    for uuid in subscriptions {
-        let _ = state.runner.stop_app(uuid).await;
-    }
+    // Don't stop apps when client disconnects - they should run in background!
+    // for uuid in subscriptions {
+    //     let _ = state.runner.stop_app(uuid).await;
+    // }
 }
 
 async fn handle_client_message(
     msg: ClientMessage,
     state: &AppState,
     tx: &mpsc::Sender<ServerMessage>,
-    output_tx: &mpsc::Sender<(Uuid, OutputType, Vec<u8>)>,
     completion_tx: &mpsc::Sender<Uuid>,
     subscriptions: &mut HashSet<Uuid>,
     metrics_subs: &Arc<RwLock<HashSet<Uuid>>>,
+    output_subs: &Arc<RwLock<HashSet<Uuid>>>,
+    output_last_index: &Arc<RwLock<HashMap<Uuid, usize>>>,
 ) {
     match msg {
         ClientMessage::ListApps => {
@@ -186,23 +197,14 @@ async fn handle_client_message(
             // Also clear saved output file
             let _ = state.repository.clear_saved_output(uuid).await;
             
-            // Subscribe to metrics for this app
+            // Subscribe to metrics and output for this app
             metrics_subs.write().await.insert(uuid);
+            output_subs.write().await.insert(uuid);
             
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
-                    let (app_tx, mut app_rx) = mpsc::channel::<(OutputType, Vec<u8>)>(100);
-                    let output_tx = output_tx.clone();
-                    
-                    tokio::spawn(async move {
-                        while let Some((output_type, data)) = app_rx.recv().await {
-                            tracing::info!("🔄 Bridge forwarding output: {} bytes for app {}", data.len(), uuid);
-                            let _ = output_tx.send((uuid, output_type, data)).await;
-                        }
-                    });
-                    
                     let storage_dir = state.repository.storage_dir(uuid);
-                    match state.runner.start_app(uuid, wasm, storage_dir, app_tx, Some(completion_tx.clone())).await {
+                    match state.runner.start_app(uuid, wasm, storage_dir, state.repository.clone(), Some(completion_tx.clone())).await {
                         Ok(pid) => {
                             let _ = state.repository.update_status(
                                 uuid, 
@@ -231,8 +233,9 @@ async fn handle_client_message(
             // Always try to stop, even if we think it's not running
             let stop_result = state.runner.stop_app(uuid).await;
             
-            // Unsubscribe from metrics
+            // Unsubscribe from metrics and output
             metrics_subs.write().await.remove(&uuid);
+            output_subs.write().await.remove(&uuid);
             
             // Always update status to stopped regardless of result
             let _ = state.repository.update_status(uuid, AppStatus::Stopped);

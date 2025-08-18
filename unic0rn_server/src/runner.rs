@@ -145,7 +145,7 @@ impl WasmRunner {
         uuid: Uuid,
         wasm_bytes: Vec<u8>,
         storage_dir: PathBuf,
-        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+        repository: Arc<crate::repository::Repository>,
         completion_tx: Option<mpsc::Sender<Uuid>>,
     ) -> Result<u32, AppError> {
         let running = self.running_apps.read().await;
@@ -169,7 +169,8 @@ impl WasmRunner {
                 engine,
                 module,
                 storage_dir,
-                output_tx.clone(),
+                repository,
+                uuid,
                 &mut stop_rx,
             ).await;
 
@@ -179,10 +180,8 @@ impl WasmRunner {
                 }
                 Err(e) => {
                     error!("App {} crashed: {}", uuid, e);
-                    let _ = output_tx.send((
-                        OutputType::Stderr,
-                        format!("App crashed: {}\n", e).into_bytes()
-                    )).await;
+                    // Write error to repository directly
+                    // repository.append_output(uuid, OutputType::Stderr, format!("App crashed: {}\n", e).into_bytes()).await;
                 }
             }
 
@@ -213,26 +212,28 @@ impl WasmRunner {
         engine: Engine,
         module: Module,
         storage_dir: PathBuf,
-        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+        repository: Arc<crate::repository::Repository>,
+        uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
         // WASI-only platform! 100% WASI!
         info!("🚀 Running WASI app with full std support!");
-        Self::run_wasi_app(engine, module, storage_dir, output_tx, stop_rx).await
+        Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx).await
     }
     
     async fn run_wasi_app(
         engine: Engine,
         module: Module,
         storage_dir: PathBuf,
-        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+        repository: Arc<crate::repository::Repository>,
+        uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
         info!("🚀 Running WASI module with STREAMING!");
         
         // ALWAYS use streaming for better real-time output!
         // The run_wasi_preview2_app function works for both Preview1 and Preview2
-        Self::run_wasi_preview2_app(engine, module, storage_dir, output_tx, stop_rx).await
+        Self::run_wasi_preview2_app(engine, module, storage_dir, repository, uuid, stop_rx).await
     }
 
     pub async fn get_metrics(&self, uuid: Uuid) -> Option<ResourceStats> {
@@ -306,7 +307,8 @@ impl WasmRunner {
         engine: Engine,
         module: Module,
         storage_dir: PathBuf,
-        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+        repository: Arc<crate::repository::Repository>,
+        uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running Preview2 WASI with REAL-TIME STREAMING!!");
@@ -322,7 +324,8 @@ impl WasmRunner {
         use wasmtime_wasi::{AsyncStdoutStream, pipe::AsyncWriteStream};
         
         struct StreamWriter {
-            tx: mpsc::Sender<(OutputType, Vec<u8>)>,
+            repository: Arc<crate::repository::Repository>,
+            uuid: Uuid,
             output_type: OutputType,
         }
         
@@ -333,13 +336,14 @@ impl WasmRunner {
                 buf: &[u8],
             ) -> Poll<Result<usize, std::io::Error>> {
                 let data = buf.to_vec();
-                let tx = self.tx.clone();
+                let repository = self.repository.clone();
+                let uuid = self.uuid;
                 let output_type = self.output_type.clone();
                 
-                // Send immediately for real-time streaming!
+                // Write directly to repository for persistence!
                 tokio::spawn(async move {
                     info!("🌊 STREAMING {} bytes in real-time!", data.len());
-                    let _ = tx.send((output_type, data)).await;
+                    repository.append_output(uuid, output_type, data).await;
                 });
                 
                 Poll::Ready(Ok(buf.len()))
@@ -355,12 +359,14 @@ impl WasmRunner {
         }
         
         let stdout_writer = StreamWriter {
-            tx: output_tx.clone(),
+            repository: repository.clone(),
+            uuid,
             output_type: OutputType::Stdout,
         };
         
         let stderr_writer = StreamWriter {
-            tx: output_tx.clone(),
+            repository: repository.clone(),
+            uuid,
             output_type: OutputType::Stderr,
         };
         
