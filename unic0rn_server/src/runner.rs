@@ -33,8 +33,8 @@ impl WasmRunner {
         config.wasm_threads(false);
         config.wasm_reference_types(true);
         config.async_support(true);  // Enable async support for WASI
-        config.consume_fuel(true);   // Enable fuel metering for CPU tracking
-        config.epoch_interruption(true); // Enable epoch-based interruption
+        // config.consume_fuel(true);   // Disabled for now - causes crashes
+        // config.epoch_interruption(true); // Disabled for now
         
         let engine = Engine::new(&config).expect("Failed to create WASM engine");
         
@@ -384,8 +384,8 @@ impl WasmRunner {
         // Create store with WASI context
         let mut store = Store::new(&engine, wasi_ctx);
         
-        // Add initial fuel for execution (10 billion instructions)
-        store.set_fuel(10_000_000_000).unwrap();
+        // Fuel disabled for now to prevent crashes
+        // let _ = store.set_fuel(10_000_000_000);
         
         let start_time = Instant::now();
         
