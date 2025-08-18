@@ -2,6 +2,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use colored::*;
 use futures_util::{SinkExt, StreamExt};
+use std::io::Write;
 use std::path::PathBuf;
 use tokio::fs;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
@@ -116,6 +117,7 @@ async fn main() -> Result<()> {
             // Wait for response and auto-start
             while let Some(Ok(Message::Binary(data))) = read.next().await {
                 if let Ok(msg) = serde_cbor::from_slice::<ServerMessage>(&data) {
+                    eprintln!("🔍 CLI received message: {:?}", msg);
                     match msg {
                         ServerMessage::AppAdded { uuid } => {
                             println!("{}", format!("✅ App uploaded! UUID: {}", uuid).green());
@@ -136,8 +138,14 @@ async fn main() -> Result<()> {
                             println!("{}", "📺 Waiting for output...".bright_black());
                         }
                         ServerMessage::StdioOutput { uuid: _, output_type: _, data } => {
+                            eprintln!("🔍 CLI received StdioOutput: {} bytes", data.len());
                             let output = String::from_utf8_lossy(&data);
                             print!("{}", output.bright_white());
+                            std::io::stdout().flush()?;
+                        }
+                        ServerMessage::AppStopped { uuid: _, reason } => {
+                            println!("{}", format!("⏹️  App stopped: {:?}", reason).bright_black());
+                            break;
                         }
                         ServerMessage::Error { code, message } => {
                             println!("{}", format!("❌ Error {:?}: {}", code, message).red());

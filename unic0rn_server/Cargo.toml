@@ -19,6 +19,7 @@ tracing-subscriber = { workspace = true }
 futures = { workspace = true }
 wasmtime = "25"
 wasmtime-wasi = "25"
+wasi-common = "25"
 tokio-stream = "0.1"
 dashmap = "6"
 chrono = "0.4"

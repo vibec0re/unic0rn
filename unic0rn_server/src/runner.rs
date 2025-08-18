@@ -84,6 +84,9 @@ impl WasmRunner {
             let mut running = running_apps.write().await;
             running.remove(&uuid);
             
+            // Give a small delay to ensure output messages are sent first
+            tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+            
             // Notify completion
             if let Some(tx) = completion_tx {
                 let _ = tx.send(uuid).await;
@@ -106,16 +109,9 @@ impl WasmRunner {
         output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        // Check if this is a WASI module by looking for WASI imports
-        let is_wasi = module.imports().any(|import| import.module() == "wasi_snapshot_preview1");
-        
-        if is_wasi {
-            info!("🚀 Running WASI app with full std support!");
-            Self::run_wasi_app(engine, module, output_tx, stop_rx).await
-        } else {
-            info!("Running standard WASM app");
-            Self::run_standard_app(engine, module, output_tx, stop_rx).await
-        }
+        // WASI-only platform! 100% WASI!
+        info!("🚀 Running WASI app with full std support!");
+        Self::run_wasi_app(engine, module, output_tx, stop_rx).await
     }
     
     async fn run_wasi_app(
@@ -124,22 +120,17 @@ impl WasmRunner {
         output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("Running WASI module with full WASI Preview 1 support");
+        info!("Running WASI module");
         
-        // Send a notification
-        let _ = output_tx.send((
-            OutputType::Stdout, 
-            b"[WASI] Running WASI module with full stdio and filesystem support\n".to_vec()
-        )).await;
+        // Capture WASI output with MemoryOutputPipe
+        use wasmtime_wasi::pipe::MemoryOutputPipe;
         
-        // Create pipes for capturing stdout/stderr
-        let stdout = wasmtime_wasi::pipe::MemoryOutputPipe::new(4096);
-        let stderr = wasmtime_wasi::pipe::MemoryOutputPipe::new(4096);
+        let stdout_pipe = MemoryOutputPipe::new(8192);
+        let stderr_pipe = MemoryOutputPipe::new(4096);
         
-        // Create WASI context with pipes for stdio
         let wasi_ctx = WasiCtxBuilder::new()
-            .stdout(stdout.clone())
-            .stderr(stderr.clone())
+            .stdout(stdout_pipe.clone())
+            .stderr(stderr_pipe.clone())
             .inherit_env()
             .inherit_args()
             .build_p1();
@@ -148,170 +139,69 @@ impl WasmRunner {
         let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
         preview1::add_to_linker_async(&mut linker, |t| t)?;
 
-        // Add custom display_send function for compatibility
-        linker.func_wrap_async("env", "display_send", {
-            let output_tx = output_tx.clone();
-            move |mut caller: wasmtime::Caller<'_, WasiP1Ctx>, (ptr, len): (i32, i32)| {
-                let output_tx = output_tx.clone();
-                Box::new(async move {
-                    let memory = caller.get_export("memory")
-                        .and_then(|e| e.into_memory())
-                        .ok_or_else(|| anyhow::anyhow!("Failed to get memory"))?;
-                    
-                    let data = memory.data(&caller);
-                    let start = ptr as usize;
-                    let end = start + len as usize;
-                    
-                    if end <= data.len() {
-                        let message = data[start..end].to_vec();
-                        // Log what we're sending
-                        if let Ok(text) = std::str::from_utf8(&message) {
-                            info!("WASM output: {}", text.trim());
-                        }
-                        let _ = output_tx.send((OutputType::Stdout, message)).await;
-                    }
-                    
-                    Ok(())
-                })
-            }
-        })?;
-
         // Create store with WASI context
         let mut store = Store::new(&engine, wasi_ctx);
         
         // Instantiate the module
         let instance = linker.instantiate_async(&mut store, &module).await?;
         
-        // Try to get and call the _start function (WASI entry point)
-        match instance.get_typed_func::<(), ()>(&mut store, "_start") {
-            Ok(start_func) => {
-                info!("Starting WASI app with _start function");
-                
-                tokio::select! {
-                    result = start_func.call_async(&mut store, ()) => {
-                        result?;
-                        info!("WASI app _start function completed");
-                    }
-                    _ = stop_rx.recv() => {
-                        info!("WASI app stop requested");
-                    }
+        // Check if this is a WASI library with run_app, or traditional WASI with _start
+        let exec_result = if let Ok(run_app) = instance.get_typed_func::<(), ()>(&mut store, "run_app") {
+            // WASI Library mode! Call run_app instead of _start
+            info!("🚀 Running WASI Library with run_app function!");
+            
+            tokio::select! {
+                result = run_app.call_async(&mut store, ()) => {
+                    result.map(|_| ())
+                }
+                _ = stop_rx.recv() => {
+                    info!("WASI app stop requested");
+                    Ok(())
                 }
             }
-            Err(_) => {
-                // Fallback to main function if _start is not available
-                // Try with i32 return type first (common for main)
-                match instance.get_typed_func::<(), i32>(&mut store, "main") {
-                    Ok(main_func) => {
-                        info!("Starting WASI app with main function (returns i32)");
-                        
-                        tokio::select! {
-                            result = main_func.call_async(&mut store, ()) => {
-                                let exit_code = result?;
-                                info!("WASI app main function completed with exit code: {}", exit_code);
-                            }
-                            _ = stop_rx.recv() => {
-                                info!("WASI app stop requested");
-                            }
-                        }
-                    }
-                    Err(_) => {
-                        // Try with void return type
-                        match instance.get_typed_func::<(), ()>(&mut store, "main") {
-                            Ok(main_func) => {
-                                info!("Starting WASI app with main function (returns void)");
-                                
-                                tokio::select! {
-                                    result = main_func.call_async(&mut store, ()) => {
-                                        result?;
-                                        info!("WASI app main function completed");
-                                    }
-                                    _ = stop_rx.recv() => {
-                                        info!("WASI app stop requested");
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                return Err(anyhow::anyhow!("No _start or main function found in WASI module: {}", e));
-                            }
-                        }
-                    }
+        } else if let Ok(start_func) = instance.get_typed_func::<(), ()>(&mut store, "_start") {
+            // Traditional WASI command mode
+            info!("Starting WASI app with _start function");
+            
+            tokio::select! {
+                result = start_func.call_async(&mut store, ()) => {
+                    result.map(|_| ())
+                }
+                _ = stop_rx.recv() => {
+                    info!("WASI app stop requested");
+                    Ok(())
                 }
             }
-        }
+        } else {
+            return Err(anyhow::anyhow!("No run_app or _start function found in WASI module"));
+        };
         
-        // Drop the store to ensure everything is flushed
+        // Drop the store to release references to pipes
         drop(store);
         
-        // Send captured stdout
-        if let Some(stdout_bytes) = stdout.try_into_inner() {
-            if !stdout_bytes.is_empty() {
-                let _ = output_tx.send((OutputType::Stdout, stdout_bytes.to_vec())).await;
+        // Extract output from MemoryOutputPipe
+        if let Some(stdout_data) = stdout_pipe.try_into_inner() {
+            info!("📤 Captured stdout: {} bytes", stdout_data.len());
+            if !stdout_data.is_empty() {
+                let data = stdout_data.to_vec();
+                info!("🚀 Sending stdout to client: {:?}", String::from_utf8_lossy(&data));
+                let _ = output_tx.send((OutputType::Stdout, data)).await;
             }
+        } else {
+            info!("⚠️  Could not extract stdout data from pipe");
+        }
+        if let Some(stderr_data) = stderr_pipe.try_into_inner() {
+            info!("📤 Captured stderr: {} bytes", stderr_data.len());
+            if !stderr_data.is_empty() {
+                let _ = output_tx.send((OutputType::Stderr, stderr_data.to_vec())).await;
+            }
+        } else {
+            info!("⚠️  Could not extract stderr data from pipe");
         }
         
-        // Send captured stderr
-        if let Some(stderr_bytes) = stderr.try_into_inner() {
-            if !stderr_bytes.is_empty() {
-                let _ = output_tx.send((OutputType::Stderr, stderr_bytes.to_vec())).await;
-            }
-        }
-
-        Ok(())
-    }
-    
-    async fn run_standard_app(
-        engine: Engine,
-        module: Module,
-        output_tx: mpsc::Sender<(OutputType, Vec<u8>)>,
-        stop_rx: &mut mpsc::Receiver<()>,
-    ) -> anyhow::Result<()> {
-        let mut linker = Linker::<()>::new(&engine);
+        // No need for completion message - WASI output is complete!
         
-        linker.func_wrap("env", "display_send", {
-            let output_tx = output_tx.clone();
-            move |mut caller: wasmtime::Caller<'_, ()>, ptr: i32, len: i32| {
-                let memory = caller.get_export("memory")
-                    .and_then(|e| e.into_memory())
-                    .ok_or_else(|| anyhow::anyhow!("Failed to get memory"))?;
-                
-                let data = memory.data(&caller);
-                let start = ptr as usize;
-                let end = start + len as usize;
-                
-                if end <= data.len() {
-                    let message = data[start..end].to_vec();
-                    // Log what we're sending
-                    if let Ok(text) = std::str::from_utf8(&message) {
-                        info!("WASM output: {}", text.trim());
-                    }
-                    let output_tx = output_tx.clone();
-                    tokio::spawn(async move {
-                        let _ = output_tx.send((OutputType::Stdout, message)).await;
-                    });
-                }
-                
-                Ok(())
-            }
-        })?;
-
-        let mut store = Store::new(&engine, ());
-        let instance = linker.instantiate(&mut store, &module)?;
-        
-        let main_func = instance.get_typed_func::<(), ()>(&mut store, "main")?;
-        
-        info!("Starting WASM app main function");
-        
-        tokio::select! {
-            result = tokio::task::spawn_blocking(move || main_func.call(&mut store, ())) => {
-                result??;
-                info!("WASM app main function completed");
-            }
-            _ = stop_rx.recv() => {
-                info!("App stop requested");
-            }
-        }
-
-        Ok(())
+        exec_result
     }
 
     pub async fn stop_app(&self, uuid: Uuid) -> Result<(), AppError> {

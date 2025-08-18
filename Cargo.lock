@@ -2964,6 +2964,7 @@ dependencies = [
 name = "unic0rn_hello"
 version = "0.1.0"
 dependencies = [
+ "serde_cbor",
  "unic0rn_sdk",
 ]
 
@@ -2996,6 +2997,7 @@ dependencies = [
  "tracing-subscriber",
  "unic0rn_data",
  "uuid",
+ "wasi-common",
  "wasmtime",
  "wasmtime-wasi",
 ]
@@ -3102,6 +3104,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9683f9a5a998d873c0d21fcbe3c083009670149a8fab228644b8bd36b2c48cb3"
 dependencies = [
  "wit-bindgen-rt",
+]
+
+[[package]]
+name = "wasi-common"
+version = "25.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7fd674cdb9bdc1637eaab59ccdb07802b64d355896581b038d40d373f172871"
+dependencies = [
+ "anyhow",
+ "bitflags",
+ "cap-fs-ext",
+ "cap-rand",
+ "cap-std",
+ "cap-time-ext",
+ "fs-set-times",
+ "io-extras",
+ "io-lifetimes",
+ "log",
+ "once_cell",
+ "rustix 0.38.44",
+ "system-interface",
+ "thiserror 1.0.69",
+ "tracing",
+ "wasmtime",
+ "wiggle",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

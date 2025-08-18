@@ -21,9 +21,16 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     
     let send_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
-            if let Ok(cbor_data) = serde_cbor::to_vec(&msg) {
-                if sender.send(Message::Binary(cbor_data)).await.is_err() {
-                    break;
+            match serde_cbor::to_vec(&msg) {
+                Ok(cbor_data) => {
+                    tracing::info!("📤 WebSocket sending message: {:?}", msg);
+                    if let Err(e) = sender.send(Message::Binary(cbor_data)).await {
+                        tracing::error!("❌ WebSocket send failed: {}", e);
+                        break;
+                    }
+                }
+                Err(e) => {
+                    tracing::error!("❌ CBOR serialization failed: {}", e);
                 }
             }
         }
@@ -33,6 +40,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         let tx = tx.clone();
         async move {
             while let Some((uuid, output_type, data)) = output_rx.recv().await {
+                tracing::info!("📡 Sending StdioOutput to client: {} bytes for app {}", data.len(), uuid);
                 let _ = tx.send(ServerMessage::StdioOutput {
                     uuid,
                     output_type,
@@ -118,11 +126,12 @@ async fn handle_client_message(
         ClientMessage::StartApp { uuid } => {
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
-                    let (app_tx, mut app_rx) = mpsc::channel(100);
+                    let (app_tx, mut app_rx) = mpsc::channel::<(OutputType, Vec<u8>)>(100);
                     let output_tx = output_tx.clone();
                     
                     tokio::spawn(async move {
                         while let Some((output_type, data)) = app_rx.recv().await {
+                            tracing::info!("🔄 Bridge forwarding output: {} bytes for app {}", data.len(), uuid);
                             let _ = output_tx.send((uuid, output_type, data)).await;
                         }
                     });

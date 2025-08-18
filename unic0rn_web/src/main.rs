@@ -94,6 +94,7 @@ impl Component for App {
             }
             
             Msg::MessageReceived(msg) => {
+                web_sys::console::log_1(&format!("🔍 WebUI received message: {:?}", msg).into());
                 match msg {
                     ServerMessage::AppList(apps) => {
                         self.apps = apps;
@@ -106,7 +107,9 @@ impl Component for App {
                         ctx.link().send_message(Msg::RefreshApps);
                     }
                     ServerMessage::StdioOutput { uuid, output_type: _, data } => {
+                        web_sys::console::log_1(&format!("🔍 WebUI received StdioOutput: {} bytes for {}", data.len(), uuid).into());
                         if let Ok(text) = String::from_utf8(data) {
+                            web_sys::console::log_1(&format!("📺 Adding terminal output: {:?}", text).into());
                             let entry = self.terminal_outputs.entry(uuid).or_insert_with(Vec::new);
                             entry.push(text);
                             if entry.len() > 100 {
@@ -119,6 +122,11 @@ impl Component for App {
                         self.show_upload = false;
                         // Auto-start the uploaded app!
                         ctx.link().send_message(Msg::StartApp(uuid));
+                    }
+                    ServerMessage::Error { code: _, message } => {
+                        // Show error in console and close upload dialog
+                        web_sys::console::error_1(&format!("Upload error: {}", message).into());
+                        self.show_upload = false;
                     }
                     _ => {}
                 }

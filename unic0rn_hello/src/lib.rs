@@ -1,11 +1,15 @@
-// Clean WASI app using unic0rn_sdk!
+// WASI Library - full I/O support + custom exports! 🚀
 
-use unic0rn_sdk::{AppAbout, AppBuffer, format_banner, success, info, unic0rn_print};
+use unic0rn_sdk::{AppAbout, format_banner, success, info, unic0rn_print};
 
-fn main() {
-    unic0rn_print!("{}", format_banner("Hello from Unic0rn WASI"));
+// Main entry point - exported for the server to call!
+#[export_name = "run_app"]
+pub extern "C" fn run_app() {
+    println!("hiiiii there!!");
+
+    unic0rn_print!("{}", format_banner("Hello from Unic0rn WASI Library!"));
     unic0rn_print!("{}", success("Full std library power!"));
-    unic0rn_print!("{}", info("No more no_std complexity!"));
+    unic0rn_print!("{}", info("Custom exports + WASI I/O!"));
     
     let about = create_about();
     unic0rn_print!("👋 Hello, {}! Version: {}", about.author, about.version);
@@ -35,8 +39,13 @@ fn create_about() -> AppAbout {
     )
 }
 
-// Export metadata using SDK
-#[no_mangle]
-pub extern "C" fn get_app_about() -> AppBuffer {
-    AppBuffer::from_cbor(&create_about())
+// Export metadata function using AppBuffer! 
+pub extern "C" fn get_app_about() -> unic0rn_sdk::AppBuffer {
+    let about = create_about();
+    unic0rn_sdk::AppBuffer::from_cbor(&about)
+}
+
+// Optional: Export to check if app is ready
+pub extern "C" fn is_ready() -> i32 {
+    1 // Always ready!
 }
