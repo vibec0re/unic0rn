@@ -791,12 +791,44 @@ impl App {
                 
                 <div style="border-top: 1px solid var(--grid-lines); margin-top: auto; padding: 0.5rem;">
                     <div style="font-weight: 600; color: var(--cyber-pink); margin-bottom: 0.5rem;">
-                        {"STATS:"}
+                        {"[SYSTEM TOTALS]"}
                     </div>
-                    <div style="font-size: 0.75rem; space-y: 0.25rem;">
-                        <div>{"CPU: ████████░░ 80%"}</div>
-                        <div>{"MEM: ████░░░░░░ 40%"}</div>
-                        <div>{"NET: ██░░░░░░░░ 20%"}</div>
+                    <div style="font-size: 0.65rem; font-family: monospace; color: var(--text-muted);">
+                        {{
+                            let running_count = self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count();
+                            let total_mem: f64 = self.app_metrics.values()
+                                .map(|m| m.memory_bytes as f64 / 1_048_576.0)
+                                .sum();
+                            let total_cpu: u64 = self.app_metrics.values()
+                                .map(|m| m.cpu_time_ms)
+                                .sum();
+                            let total_files: usize = self.app_files.values()
+                                .map(|files| files.len())
+                                .sum();
+                            let total_fs_kb: f64 = self.app_files.values()
+                                .map(|files| files.iter().map(|f| f.size).sum::<u64>())
+                                .sum::<u64>() as f64 / 1024.0;
+                            
+                            html! {
+                                <>
+                                    <div style="color: var(--matrix-green);">
+                                        {format!("RUNNING: {}/{}", running_count, self.apps.len())}
+                                    </div>
+                                    <div style="margin-top: 0.25rem;">
+                                        {format!("MEMORY: {:.1} MB", total_mem)}
+                                    </div>
+                                    <div>
+                                        {format!("CPU TIME: {} ms", total_cpu)}
+                                    </div>
+                                    <div>
+                                        {format!("FILES: {} ({:.1} KB)", total_files, total_fs_kb)}
+                                    </div>
+                                    <div style="margin-top: 0.25rem; color: var(--cyber-cyan);">
+                                        {format!("APPS: {}", self.apps.len())}
+                                    </div>
+                                </>
+                            }
+                        }}
                     </div>
                 </div>
             </>
