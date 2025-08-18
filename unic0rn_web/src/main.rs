@@ -664,10 +664,16 @@ impl App {
                                     {"[▶ RUN]"}
                                 </button>
                                 <button
-                                    onclick={ctx.link().callback(move |_| Msg::DeleteApp(uuid))}
+                                    onclick={ctx.link().callback(move |_| {
+                                        if web_sys::window().unwrap().confirm_with_message("D3L3T3 TH1S 4PP F0R3V3R?").unwrap_or(false) {
+                                            Msg::DeleteApp(uuid)
+                                        } else {
+                                            Msg::RefreshApps
+                                        }
+                                    })}
                                     class="cyber-btn danger"
                                 >
-                                    {"[🗑 DELETE]"}
+                                    {"[🗑 D3L]"}
                                 </button>
                             </>
                         }
