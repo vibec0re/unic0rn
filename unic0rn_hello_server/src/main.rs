@@ -1,16 +1,6 @@
-use unic0rn_sdk::*;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Once;
-
-// Define AppManifest struct
-struct AppManifest {
-    name: String,
-    author: String,
-    contact: String,
-    version: String,
-    description: String,
-}
 
 static INIT_ONCE: Once = Once::new();
 
@@ -112,9 +102,8 @@ fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
     Ok(())
 }
 
-// Main entry point for WASI
-#[no_mangle]
-pub extern "C" fn run_app() {
+// Main entry point for WASI command module
+fn main() {
     INIT_ONCE.call_once(|| {
         std::panic::set_hook(Box::new(|info| {
             println!("💥 P4N1C! {}", info);
@@ -177,30 +166,4 @@ pub extern "C" fn run_app() {
     }
     
     println!("👋 53RV3R 5HU771N9 D0WN... 900DBY3!");
-}
-
-// Export manifest
-#[no_mangle]
-pub extern "C" fn get_app_about() -> AppBuffer {
-    let manifest = AppManifest {
-        name: "V1B3C0R3 Echo Server".to_string(),
-        author: "vibec0re".to_string(),
-        contact: "v1b3@c0re.net".to_string(),
-        version: "1.3.37".to_string(),
-        description: "🦄 TCP echo server that transforms your text to v1b3c0re style! <3 <3 <3".to_string(),
-    };
-    
-    // Format as APPv1 text format
-    let text = format!(
-        "APPv1\nNAME: {}\nAUTHOR: {}\nCONTACT: {}\nVERSION: {}\nDESCRIPTION: {}",
-        manifest.name, manifest.author, manifest.contact, manifest.version, manifest.description
-    );
-    
-    AppBuffer::from_bytes(text.into_bytes())
-}
-
-// Check if ready
-#[no_mangle]
-pub extern "C" fn is_ready() -> u32 {
-    1
 }

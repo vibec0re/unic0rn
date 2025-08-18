@@ -2988,9 +2988,6 @@ dependencies = [
 [[package]]
 name = "unic0rn_hello_server"
 version = "0.1.0"
-dependencies = [
- "unic0rn_sdk",
-]
 
 [[package]]
 name = "unic0rn_macros"

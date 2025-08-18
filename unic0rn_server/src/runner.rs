@@ -379,21 +379,27 @@ impl WasmRunner {
         
         let wasi_ctx = if storage_dir.exists() {
             info!("📁 Providing sandboxed filesystem access to: {:?}", storage_dir);
+            info!("🌐 Enabling network capabilities for TCP/UDP");
             WasiCtxBuilder::new()
                 .stdout(stdout_stream)
                 .stderr(stderr_stream)
                 .inherit_env()
                 .env("UCRN_STAGE", "main")
                 .inherit_args()
+                .inherit_network()  // Enable network access!
+                .allow_ip_name_lookup(true)  // Allow DNS lookups
                 .preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?
                 .build_p1()
         } else {
+            info!("🌐 Enabling network capabilities for TCP/UDP");
             WasiCtxBuilder::new()
                 .stdout(stdout_stream)
                 .stderr(stderr_stream)
                 .inherit_env()
                 .env("UCRN_STAGE", "main")
                 .inherit_args()
+                .inherit_network()  // Enable network access!
+                .allow_ip_name_lookup(true)  // Allow DNS lookups
                 .build_p1()
         };
         
