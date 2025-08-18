@@ -163,15 +163,25 @@ async fn handle_client_message(
             // Send app list first
             let _ = tx.send(ServerMessage::AppList(apps.clone())).await;
             
-            // Then send output history for any running apps (for reconnects)
+            // Then send output history AND subscribe to new output for running apps (for reconnects)
             for app in apps {
-                if matches!(app.status, AppStatus::Running { .. }) && !app.output_history.is_empty() {
-                    for output_line in &app.output_history {
-                        let _ = tx.send(ServerMessage::StdioOutput {
-                            uuid: app.metadata.uuid,
-                            output_type: output_line.output_type.clone(),
-                            data: output_line.data.clone(),
-                        }).await;
+                if matches!(app.status, AppStatus::Running { .. }) {
+                    // Subscribe to new output and metrics for this running app
+                    output_subs.write().await.insert(app.metadata.uuid);
+                    metrics_subs.write().await.insert(app.metadata.uuid);
+                    
+                    // Set the last index to current history length to avoid resending
+                    output_last_index.write().await.insert(app.metadata.uuid, app.output_history.len());
+                    
+                    // Send existing output history
+                    if !app.output_history.is_empty() {
+                        for output_line in &app.output_history {
+                            let _ = tx.send(ServerMessage::StdioOutput {
+                                uuid: app.metadata.uuid,
+                                output_type: output_line.output_type.clone(),
+                                data: output_line.data.clone(),
+                            }).await;
+                        }
                     }
                 }
             }
@@ -200,6 +210,8 @@ async fn handle_client_message(
             // Subscribe to metrics and output for this app
             metrics_subs.write().await.insert(uuid);
             output_subs.write().await.insert(uuid);
+            // Reset output index since we're starting fresh
+            output_last_index.write().await.insert(uuid, 0);
             
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
@@ -285,6 +297,13 @@ async fn handle_client_message(
             // Send output history if app is running (for reconnects/reloads)
             if let Ok(app_info) = state.repository.get_app(uuid).await {
                 if matches!(app_info.status, AppStatus::Running { .. }) {
+                    // Subscribe to new output and metrics for this running app
+                    output_subs.write().await.insert(uuid);
+                    metrics_subs.write().await.insert(uuid);
+                    
+                    // Set the last index to current history length to avoid resending
+                    output_last_index.write().await.insert(uuid, app_info.output_history.len());
+                    
                     // Send existing output history for running apps
                     for output_line in &app_info.output_history {
                         let _ = tx.send(ServerMessage::StdioOutput {
