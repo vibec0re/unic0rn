@@ -1,0 +1,16 @@
+[package]
+name = "unic0rn_h1there"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unic0rn_h1there"
+path = "src/main.rs"
+
+[dependencies]
+unic0rn_sdk = { path = "../unic0rn_sdk" }
+serde_cbor = "0.11"
+
+[profile.release]
+opt-level = "z"
+lto = true

@@ -11,7 +11,7 @@ use axum::{
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
-use tracing::{info, error};
+use tracing::info;
 use tracing_subscriber;
 
 use repository::Repository;
@@ -33,10 +33,10 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let runner = Arc::new(WasmRunner::new());
-    let repository = Arc::new(Repository::new("./repository", runner.clone()).await?);
+    let repository = Repository::new("./repository", runner.clone()).await?;
     
     let app_state = AppState {
-        repository,
+        repository: Arc::new(repository),
         runner,
     };
 

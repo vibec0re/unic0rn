@@ -204,9 +204,12 @@ impl Repository {
         }
         
         let app_dir = self.app_dir(uuid);
-        fs::remove_dir_all(app_dir).await?;
+        if app_dir.exists() {
+            fs::remove_dir_all(app_dir).await?;
+        }
         self.apps.remove(&uuid);
         
+        tracing::info!("🗑️ Deleted app {}", uuid);
         Ok(())
     }
 
@@ -302,7 +305,24 @@ impl Repository {
     pub async fn save_output(&self, uuid: Uuid, output: &str) -> Result<(), AppError> {
         let app_dir = self.app_dir(uuid);
         let output_path = app_dir.join("app.output");
-        fs::write(output_path, output).await?;
+        
+        // Append to file instead of overwriting
+        use tokio::io::AsyncWriteExt;
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(output_path)
+            .await?;
+        file.write_all(output.as_bytes()).await?;
+        Ok(())
+    }
+    
+    pub async fn clear_saved_output(&self, uuid: Uuid) -> Result<(), AppError> {
+        let app_dir = self.app_dir(uuid);
+        let output_path = app_dir.join("app.output");
+        if output_path.exists() {
+            fs::remove_file(output_path).await?;
+        }
         Ok(())
     }
     

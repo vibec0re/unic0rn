@@ -9,7 +9,7 @@ use wasmtime::{Engine, Module, Store, Linker};
 use wasmtime::Config;
 use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi::pipe::MemoryOutputPipe;
-use tracing::{info, error};
+use tracing::{info, error, warn};
 use unic0rn_data::{OutputType, AppError, AppManifest};
 
 pub struct WasmRunner {
@@ -233,11 +233,21 @@ impl WasmRunner {
         let mut running = self.running_apps.write().await;
         
         if let Some(app) = running.remove(&uuid) {
+            // Try to send stop signal first (graceful)
             let _ = app.stop_tx.send(()).await;
+            
+            // Give it a brief moment to stop gracefully
+            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+            
+            // Force abort the task (this ALWAYS works)
             app.handle.abort();
+            
+            info!("✅ Force stopped app {}", uuid);
             Ok(())
         } else {
-            Err(AppError::NotRunning(uuid))
+            // Even if not in our map, return Ok to allow UI to update
+            warn!("App {} not found in running apps, treating as stopped", uuid);
+            Ok(())
         }
     }
 

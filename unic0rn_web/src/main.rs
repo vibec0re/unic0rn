@@ -1,4 +1,5 @@
 use yew::prelude::*;
+use yew_router::prelude::*;
 use web_sys::{WebSocket, MessageEvent, BinaryType, FileReader, DragEvent, File, HtmlInputElement};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -12,10 +13,12 @@ pub enum Msg {
     MessageReceived(ServerMessage),
     SendMessage(ClientMessage),
     RefreshApps,
+    SelectApp(Uuid),
     StartApp(Uuid),
     StopApp(Uuid),
     DeleteApp(Uuid),
     UpdateApp(Uuid),
+    ClearTerminal(Uuid),
     FileDropped(File),
     FileLoaded(Vec<u8>, String),
     ToggleUpload,
@@ -39,6 +42,7 @@ pub struct App {
     updating_app: Option<Uuid>,
     app_files: std::collections::HashMap<Uuid, Vec<unic0rn_data::FileInfo>>,
     viewing_file: Option<(Uuid, String, String)>, // (app_uuid, filename, content)
+    selected_app: Option<Uuid>,
 }
 
 impl Component for App {
@@ -47,6 +51,22 @@ impl Component for App {
 
     fn create(ctx: &Context<Self>) -> Self {
         ctx.link().send_message(Msg::Connect);
+        
+        // Check URL for app UUID
+        let selected_app = if let Some(window) = web_sys::window() {
+            if let Ok(location) = window.location().pathname() {
+                if location.starts_with("/app/") {
+                    location.strip_prefix("/app/")
+                        .and_then(|s| Uuid::parse_str(s).ok())
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         
         Self {
             ws: None,
@@ -57,6 +77,7 @@ impl Component for App {
             updating_app: None,
             app_files: std::collections::HashMap::new(),
             viewing_file: None,
+            selected_app,
         }
     }
 
@@ -125,8 +146,7 @@ impl Component for App {
                         ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                     }
                     ServerMessage::AppStopped { uuid, .. } => {
-                        // Clear terminal output when app stops
-                        self.terminal_outputs.remove(&uuid);
+                        // Don't clear terminal - keep output visible after stop
                         ctx.link().send_message(Msg::RefreshApps);
                         // Refresh files after app stops (may have created new files!)
                         ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
@@ -140,6 +160,29 @@ impl Component for App {
                             if entry.len() > 100 {
                                 entry.drain(0..50);
                             }
+                            
+                            // Auto-scroll terminal to bottom if it's the selected app
+                            if Some(uuid) == self.selected_app {
+                                let terminal_id = format!("terminal-{}", uuid);
+                                if let Some(window) = web_sys::window() {
+                                    if let Some(document) = window.document() {
+                                        if let Some(element) = document.get_element_by_id(&terminal_id) {
+                                            if let Ok(html_element) = element.dyn_into::<web_sys::HtmlElement>() {
+                                                // Check if user is already at bottom (within 50px)
+                                                let scroll_height = html_element.scroll_height();
+                                                let scroll_top = html_element.scroll_top();
+                                                let client_height = html_element.client_height();
+                                                let at_bottom = (scroll_height - scroll_top - client_height) < 50;
+                                                
+                                                // Only auto-scroll if already at bottom
+                                                if at_bottom {
+                                                    html_element.set_scroll_top(scroll_height);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     ServerMessage::AppAdded { uuid } => {
@@ -147,8 +190,7 @@ impl Component for App {
                         self.show_upload = false;
                         // Refresh files for the new app
                         ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
-                        // Auto-start the uploaded app!
-                        ctx.link().send_message(Msg::StartApp(uuid));
+                        // NO AUTOSTART - manual only!
                     }
                     ServerMessage::Error { code: _, message } => {
                         // Show error in console and close upload dialog
@@ -209,11 +251,35 @@ impl Component for App {
                 false
             }
             
+            Msg::SelectApp(uuid) => {
+                self.selected_app = Some(uuid);
+                // Update URL
+                if let Some(window) = web_sys::window() {
+                    if let Ok(history) = window.history() {
+                        let _ = history.push_state_with_url(
+                            &wasm_bindgen::JsValue::NULL,
+                            "",
+                            Some(&format!("/app/{}", uuid))
+                        );
+                    }
+                }
+                true
+            }
+            
             Msg::StartApp(uuid) => {
                 // Clear terminal output before starting
                 self.terminal_outputs.remove(&uuid);
+                self.selected_app = Some(uuid);
                 ctx.link().send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
                 ctx.link().send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
+                true
+            }
+            
+            Msg::ClearTerminal(uuid) => {
+                // Clear local terminal
+                self.terminal_outputs.remove(&uuid);
+                // Clear server-side output history
+                ctx.link().send_message(Msg::SendMessage(ClientMessage::ClearOutput { uuid }));
                 true
             }
             
@@ -360,50 +426,135 @@ impl Component for App {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
+        let selected_app = self.selected_app
+            .and_then(|uuid| self.apps.iter().find(|a| a.metadata.uuid == uuid))
+            .or_else(|| self.apps.first());
+        
         html! {
-            <div class="min-h-screen bg-gray-900 text-gray-100">
-                <nav class="bg-gray-800 border-b border-gray-700 px-6 py-4 flex justify-between items-center">
-                    <h1 class="text-2xl font-bold text-cyan-400">{"🦄 Unic0rn WebRunner"}</h1>
-                    <div class="flex gap-4 items-center">
-                        <button 
-                            onclick={ctx.link().callback(|_| Msg::RefreshApps)}
-                            class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition"
-                        >
-                            {"🔄 Refresh"}
-                        </button>
-                        <button 
-                            onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
-                            class="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 rounded-lg transition"
-                        >
-                            {"📤 Upload WASM"}
-                        </button>
-                        <div class={if self.connected { "text-green-400" } else { "text-red-400" }}>
-                            {if self.connected { "● Connected" } else { "● Disconnected" }}
+            <div style="display: flex; flex-direction: column; height: 100vh; background: var(--void-black); color: var(--text-primary); overflow: hidden;">
+                // Top Bar
+                <div style="height: 40px; background: var(--terminal-gray); border-bottom: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <span class="neon-text" style="color: var(--cyber-cyan); font-weight: 800; font-size: 1.2rem;">
+                            {"UNIC0RN_WEBRUNNER_v4.2.0"}
+                        </span>
+                        <div style="background: var(--matrix-green); padding: 2px 8px; font-size: 0.75rem; color: black; font-weight: 600;">
+                            {"▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓"}
                         </div>
                     </div>
-                </nav>
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <span style="color: var(--matrix-green); font-size: 0.875rem;">
+                            {"[SYSTEM::ONLINE]"}
+                        </span>
+                        <span style="color: var(--cyber-cyan); font-size: 0.875rem;">
+                            {if self.connected { "[⚡CONNECTED]" } else { "[⚠ DISCONNECTED]" }}
+                        </span>
+                    </div>
+                </div>
                 
-                <main class="container mx-auto px-6 py-8">
-                    {if self.show_upload {
-                        self.render_upload(ctx)
-                    } else {
-                        html! {}
-                    }}
+                // Main Layout - 3 panels
+                <div style="flex: 1; display: flex; overflow: hidden;">
+                    // Left Panel - App Matrix
+                    <div class="cyber-panel" style="width: 300px; display: flex; flex-direction: column; border-right: 1px solid var(--grid-lines);">
+                        <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,255,0.05);">
+                            <div style="color: var(--cyber-cyan); font-weight: 600; text-align: center;">
+                                {"◢ APP_MATRIX ◣"}
+                            </div>
+                        </div>
+                        <div style="padding: 0.5rem;">
+                            <button 
+                                onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
+                                class="cyber-btn" 
+                                style="width: 100%; margin-bottom: 0.5rem;"
+                            >
+                                {"[+] NEW_APP"}
+                            </button>
+                            <input 
+                                type="text" 
+                                placeholder="▼ FILTER______" 
+                                style="width: 100%; padding: 0.5rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--text-primary); margin-bottom: 0.5rem;"
+                            />
+                        </div>
+                        <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
+                            {for self.apps.iter().map(|app| self.render_app_item(ctx, app))}
+                        </div>
+                        <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
+                            {format!("[RUNNING: {}/{}]", 
+                                self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
+                                self.apps.len()
+                            )}
+                        </div>
+                    </div>
                     
-                    {if self.apps.is_empty() {
-                        html! {
-                            <div class="text-center py-12 text-gray-500">
-                                {"No applications found. Upload a WASM app to get started!"}
+                    // Center Panel - Terminal Output
+                    <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
+                        <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,65,0.05); display: flex; justify-content: space-between; align-items: center;">
+                            <div style="color: var(--matrix-green); font-weight: 600;">
+                                {if let Some(app) = selected_app {
+                                    format!("◢ {} ◣", app.metadata.about.name.to_uppercase())
+                                } else {
+                                    "◢ TERMINAL_OUTPUT ◣".to_string()
+                                }}
                             </div>
-                        }
-                    } else {
-                        html! {
-                            <div class="grid gap-6">
-                                {for self.apps.iter().map(|app| self.render_app(ctx, app))}
+                            {if let Some(app) = selected_app {
+                                let uuid = app.metadata.uuid;
+                                html! {
+                                    <button
+                                        onclick={ctx.link().callback(move |_| Msg::ClearTerminal(uuid))}
+                                        class="cyber-btn"
+                                        style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                                    >
+                                        {"[CLR]"}
+                                    </button>
+                                }
+                            } else {
+                                html! {}
+                            }}
+                        </div>
+                        {if let Some(app) = selected_app {
+                            self.render_terminal_full(ctx, &app.metadata.uuid)
+                        } else {
+                            html! {
+                                <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
+                                    {"NO APP SELECTED"}
+                                </div>
+                            }
+                        }}
+                    </div>
+                    
+                    // Right Panel - Controls & Files
+                    <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
+                        <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(255,0,127,0.05);">
+                            <div style="color: var(--cyber-pink); font-weight: 600; text-align: center;">
+                                {"◢ CONTROLS ◣"}
                             </div>
-                        }
-                    }}
-                </main>
+                        </div>
+                        {if let Some(app) = selected_app {
+                            self.render_controls(ctx, app)
+                        } else {
+                            html! {}
+                        }}
+                    </div>
+                </div>
+                
+                // Bottom Bar
+                <div style="height: 30px; background: var(--terminal-gray); border-top: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: center; gap: 2rem; font-size: 0.75rem; color: var(--text-muted);">
+                    <span>{"VIBEC0RE::ENGAGED"}</span>
+                    <span style="color: var(--cyber-pink);">{"│"}</span>
+                    <span>{"SHIP > PLAN"}</span>
+                    <span style="color: var(--cyber-cyan);">{"│"}</span>
+                    <span>{"CODE::CHEAP"}</span>
+                    <span style="color: var(--matrix-green);">{"│"}</span>
+                    <span>{"IDEAS::EXPENSIVE"}</span>
+                    <span style="color: var(--warning-amber);">{"│"}</span>
+                    <span>{"v4.2.0"}</span>
+                </div>
+                
+                {if self.show_upload {
+                    self.render_upload_modal(ctx)
+                } else {
+                    html! {}
+                }}
                 
                 {self.render_file_viewer(ctx)}
             </div>
@@ -412,6 +563,281 @@ impl Component for App {
 }
 
 impl App {
+    fn render_app_item(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
+        let uuid = app.metadata.uuid;
+        let is_running = matches!(app.status, AppStatus::Running { .. });
+        let status_icon = match app.status {
+            AppStatus::Running { .. } => "◆",
+            AppStatus::Stopped => "◇",
+            AppStatus::Crashed { .. } => "⚠",
+            _ => "○",
+        };
+        let status_color = match app.status {
+            AppStatus::Running { .. } => "var(--matrix-green)",
+            AppStatus::Stopped => "var(--text-muted)",
+            AppStatus::Crashed { .. } => "var(--error-red)",
+            _ => "var(--warning-amber)",
+        };
+        
+        html! {
+            <div 
+                style="padding: 0.5rem; border: 1px solid var(--grid-lines); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s;"
+                class="hover:border-cyan-500"
+                onclick={ctx.link().callback(move |_| Msg::SelectApp(uuid))}
+            >
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span style={format!("color: {};", status_color)}>{status_icon}</span>
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600;">{&app.metadata.about.name}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">
+                            {format!("by {}", &app.metadata.about.author)}
+                        </div>
+                    </div>
+                    <div style="font-size: 0.65rem; color: var(--text-muted);">
+                        {match &app.status {
+                            AppStatus::Running { .. } => "[RUNNING]",
+                            AppStatus::Stopped => "[STOPPED]",
+                            AppStatus::Crashed { .. } => "[CRASHED]",
+                            _ => "[UNKNOWN]",
+                        }}
+                    </div>
+                </div>
+            </div>
+        }
+    }
+    
+    fn render_terminal_full(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        let output = self.terminal_outputs.get(uuid);
+        let terminal_id = format!("terminal-{}", uuid);
+        
+        html! {
+            <div style="flex: 1; display: flex; flex-direction: column; background: black; color: var(--matrix-green); font-family: monospace; overflow: hidden;">
+                <div id={terminal_id.clone()} style="padding: 1rem; flex: 1; overflow-y: auto;">
+                    {if let Some(lines) = output {
+                        html! {
+                            <>
+                                {for lines.iter().map(|line| html! {
+                                    <div style="white-space: pre-wrap; margin-bottom: 0.25rem;">{line}</div>
+                                })}
+                                <span class="cursor"></span>
+                            </>
+                        }
+                    } else {
+                        html! {
+                            <div style="color: var(--text-muted);">
+                                {"Waiting for output..."}
+                                <span class="cursor"></span>
+                            </div>
+                        }
+                    }}
+                </div>
+            </div>
+        }
+    }
+    
+    fn render_controls(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
+        let uuid = app.metadata.uuid;
+        let is_running = matches!(app.status, AppStatus::Running { .. });
+        let files = self.app_files.get(&uuid).cloned().unwrap_or_default();
+        
+        html! {
+            <>
+                <div style="padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                    {if is_running {
+                        html! {
+                            <>
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::StopApp(uuid))}
+                                    class="cyber-btn danger"
+                                >
+                                    {"[■ STOP]"}
+                                </button>
+                            </>
+                        }
+                    } else {
+                        html! {
+                            <>
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::StartApp(uuid))}
+                                    class="cyber-btn running"
+                                >
+                                    {"[▶ RUN]"}
+                                </button>
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::DeleteApp(uuid))}
+                                    class="cyber-btn danger"
+                                >
+                                    {"[🗑 DELETE]"}
+                                </button>
+                            </>
+                        }
+                    }}
+                </div>
+                
+                <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
+                    <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
+                        <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
+                            {"[+] UPLOAD"}
+                            <input 
+                                type="file"
+                                style="display: none;"
+                                onchange={ctx.link().callback(move |e: Event| {
+                                    let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                                    if let Some(files) = input.files() {
+                                        if let Some(file) = files.item(0) {
+                                            return Msg::UploadFileToApp(uuid, file);
+                                        }
+                                    }
+                                    Msg::RefreshFiles(uuid)
+                                })}
+                            />
+                        </label>
+                    </div>
+                    <div style="max-height: 200px; overflow-y: auto;">
+                        {if files.is_empty() {
+                            html! {
+                                <div style="padding: 0.5rem; color: var(--text-muted); font-size: 0.875rem;">
+                                    {"No files"}
+                                </div>
+                            }
+                        } else {
+                            html! {
+                                <div style="padding: 0 0.5rem;">
+                                    {for files.iter().map(|file| {
+                                        let size = format_file_size(file.size);
+                                        let filename = file.name.clone();
+                                        let filename_show = filename.clone();
+                                        let filename_dl = filename.clone();
+                                        let filename_del = filename.clone();
+                                        
+                                        html! {
+                                            <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
+                                                    <span style="color: var(--text-primary); flex: 1;">
+                                                        {"📄 "}{&file.name}
+                                                    </span>
+                                                    <span style="color: var(--text-muted); margin-right: 0.5rem;">
+                                                        {size}
+                                                    </span>
+                                                </div>
+                                                <div style="display: flex; gap: 0.25rem; margin-top: 0.25rem;">
+                                                    <button
+                                                        onclick={ctx.link().callback(move |_| Msg::ShowFile(uuid, filename_show.clone()))}
+                                                        style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--matrix-green); cursor: pointer;"
+                                                        class="hover:border-green-500 hover:text-green-400"
+                                                    >
+                                                        {"SHOW"}
+                                                    </button>
+                                                    <button
+                                                        onclick={ctx.link().callback(move |_| Msg::DownloadFile(uuid, filename_dl.clone()))}
+                                                        style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--cyber-cyan); cursor: pointer;"
+                                                        class="hover:border-cyan-500 hover:text-cyan-400"
+                                                    >
+                                                        {"SAVE"}
+                                                    </button>
+                                                    <button
+                                                        onclick={ctx.link().callback(move |_| {
+                                                            if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 F1L3 {}?", &filename_del)).unwrap_or(false) {
+                                                                Msg::DeleteStorageFile(uuid, filename_del.clone())
+                                                            } else {
+                                                                Msg::RefreshFiles(uuid)
+                                                            }
+                                                        })}
+                                                        style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer;"
+                                                        class="hover:border-red-500 hover:text-red-400"
+                                                    >
+                                                        {"D3L"}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                    })}
+                                </div>
+                            }
+                        }}
+                    </div>
+                </div>
+                
+                <div style="border-top: 1px solid var(--grid-lines); margin-top: auto; padding: 0.5rem;">
+                    <div style="font-weight: 600; color: var(--cyber-pink); margin-bottom: 0.5rem;">
+                        {"STATS:"}
+                    </div>
+                    <div style="font-size: 0.75rem; space-y: 0.25rem;">
+                        <div>{"CPU: ████████░░ 80%"}</div>
+                        <div>{"MEM: ████░░░░░░ 40%"}</div>
+                        <div>{"NET: ██░░░░░░░░ 20%"}</div>
+                    </div>
+                </div>
+            </>
+        }
+    }
+    
+    fn render_upload_modal(&self, ctx: &Context<Self>) -> Html {
+        let ondrop = ctx.link().callback(|e: DragEvent| {
+            e.prevent_default();
+            
+            if let Some(files) = e.data_transfer().and_then(|dt| dt.files()) {
+                if let Some(file) = files.item(0) {
+                    return Msg::FileDropped(file);
+                }
+            }
+            Msg::ToggleUpload
+        });
+        
+        let ondragover = Callback::from(|e: DragEvent| {
+            e.prevent_default();
+        });
+        
+        let onchange = ctx.link().callback(|e: Event| {
+            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+            if let Some(files) = input.files() {
+                if let Some(file) = files.item(0) {
+                    return Msg::FileDropped(file);
+                }
+            }
+            Msg::ToggleUpload
+        });
+        
+        html! {
+            <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000;">
+                <div class="cyber-panel" style="width: 500px; padding: 2rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h2 style="color: var(--cyber-cyan); font-weight: 800;">{"UPLOAD WASM MODULE"}</h2>
+                        <button 
+                            onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
+                            style="background: none; border: none; color: var(--error-red); font-size: 1.5rem; cursor: pointer;"
+                        >
+                            {"×"}
+                        </button>
+                    </div>
+                    <label for="file-upload" 
+                        style="display: block; padding: 3rem; border: 2px dashed var(--cyber-cyan); text-align: center; cursor: pointer; transition: all 0.3s;"
+                        ondrop={ondrop}
+                        ondragover={ondragover}
+                    >
+                        <div style="color: var(--cyber-cyan); font-size: 2rem; margin-bottom: 1rem;">
+                            {"📦"}
+                        </div>
+                        <p style="color: var(--text-primary); margin-bottom: 0.5rem;">
+                            {"DROP WASM FILE HERE"}
+                        </p>
+                        <p style="color: var(--text-muted); font-size: 0.875rem;">
+                            {"or click to select"}
+                        </p>
+                        <input 
+                            id="file-upload"
+                            type="file"
+                            accept=".wasm"
+                            style="display: none;"
+                            onchange={onchange}
+                        />
+                    </label>
+                </div>
+            </div>
+        }
+    }
+    
     fn render_app(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
         let uuid = app.metadata.uuid;
         let is_running = matches!(app.status, AppStatus::Running { .. });
@@ -626,21 +1052,22 @@ impl App {
     fn render_file_viewer(&self, ctx: &Context<Self>) -> Html {
         if let Some((_uuid, filename, content)) = &self.viewing_file {
             html! {
-                <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                    <div class="bg-gray-800 rounded-lg max-w-4xl max-h-[90vh] w-full flex flex-col">
-                        <div class="flex justify-between items-center p-4 border-b border-gray-700">
-                            <h3 class="text-lg font-semibold text-cyan-400">
-                                {format!("📄 {}", filename)}
+                <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 2000;">
+                    <div class="cyber-panel" style="width: 90%; max-width: 1000px; height: 80vh; display: flex; flex-direction: column;">
+                        <div style="padding: 1rem; border-bottom: 1px solid var(--grid-lines); display: flex; justify-content: space-between; align-items: center; background: rgba(0,255,65,0.05);">
+                            <h3 style="color: var(--matrix-green); font-weight: 600;">
+                                {format!("📄 FILE_VIEWER :: {}", filename)}
                             </h3>
                             <button
                                 onclick={ctx.link().callback(|_| Msg::CloseFileViewer)}
-                                class="text-gray-400 hover:text-white text-2xl"
+                                style="background: none; border: none; color: var(--error-red); font-size: 1.5rem; cursor: pointer; font-weight: 800;"
+                                class="hover:text-red-400"
                             >
                                 {"×"}
                             </button>
                         </div>
-                        <div class="p-4 overflow-auto flex-1">
-                            <pre class="font-mono text-sm text-gray-300 whitespace-pre-wrap">
+                        <div style="flex: 1; overflow: auto; padding: 1rem; background: black;">
+                            <pre style="font-family: monospace; color: var(--matrix-green); font-size: 0.875rem; white-space: pre-wrap;">
                                 {content}
                             </pre>
                         </div>
@@ -723,5 +1150,14 @@ fn format_file_size(size: u64) -> String {
 }
 
 fn main() {
-    yew::Renderer::<App>::new().render();
+    yew::Renderer::<AppWrapper>::new().render();
+}
+
+#[function_component(AppWrapper)]
+fn app_wrapper() -> Html {
+    html! {
+        <BrowserRouter>
+            <App />
+        </BrowserRouter>
+    }
 }

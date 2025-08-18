@@ -150,6 +150,7 @@ pub enum ClientMessage {
     UploadFile { uuid: Uuid, filename: String, data: Vec<u8> },
     DownloadFile { uuid: Uuid, filename: String },
     DeleteFile { uuid: Uuid, filename: String },
+    ClearOutput { uuid: Uuid },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

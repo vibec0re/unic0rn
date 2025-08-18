@@ -4,6 +4,7 @@ members = [
     "unic0rn_server",
     "unic0rn_web",
     "unic0rn_hello", "unic0rn_cli", "unic0rn_sdk", "unic0rn_macros",
+    "unic0rn_h1there"
 ]
 resolver = "2"
 

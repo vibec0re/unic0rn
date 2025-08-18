@@ -6,7 +6,7 @@ use tracing::{info, error, warn};
 use std::collections::HashSet;
 use unic0rn_data::{
     ServerMessage, ClientMessage, AppStatus, OutputType, 
-    StopReason, ErrorCode, AppError, AppInfo
+    StopReason, ErrorCode
 };
 use chrono::Utc;
 use crate::AppState;
@@ -116,19 +116,10 @@ async fn handle_client_message(
 ) {
     match msg {
         ClientMessage::ListApps => {
-            let mut apps = state.repository.list_apps().await;
+            let apps = state.repository.list_apps().await;
             
-            // Send output history for each app
-            for app in &apps {
-                // Send all output history lines
-                for output_line in &app.output_history {
-                    let _ = tx.send(ServerMessage::StdioOutput {
-                        uuid: app.metadata.uuid,
-                        output_type: output_line.output_type.clone(),
-                        data: output_line.data.clone(),
-                    }).await;
-                }
-            }
+            // Output history is already streamed live during execution
+            // We only send the app list, not the history to avoid duplication
             
             let _ = tx.send(ServerMessage::AppList(apps)).await;
         }
@@ -150,6 +141,8 @@ async fn handle_client_message(
         ClientMessage::StartApp { uuid } => {
             // Clear output history when starting app fresh!
             state.repository.clear_output_history(uuid).await;
+            // Also clear saved output file
+            let _ = state.repository.clear_saved_output(uuid).await;
             
             match state.repository.get_wasm(uuid).await {
                 Ok(wasm) => {
@@ -190,20 +183,20 @@ async fn handle_client_message(
         }
         
         ClientMessage::StopApp { uuid } => {
-            match state.runner.stop_app(uuid).await {
-                Ok(()) => {
-                    let _ = state.repository.update_status(uuid, AppStatus::Stopped);
-                    let _ = tx.send(ServerMessage::AppStopped {
-                        uuid,
-                        reason: StopReason::UserRequested,
-                    }).await;
-                }
-                Err(e) => {
-                    let _ = tx.send(ServerMessage::Error {
-                        code: ErrorCode::AppNotRunning,
-                        message: e.to_string(),
-                    }).await;
-                }
+            // Always try to stop, even if we think it's not running
+            let stop_result = state.runner.stop_app(uuid).await;
+            
+            // Always update status to stopped regardless of result
+            let _ = state.repository.update_status(uuid, AppStatus::Stopped);
+            
+            // Always send stopped message so UI updates
+            let _ = tx.send(ServerMessage::AppStopped {
+                uuid,
+                reason: StopReason::UserRequested,
+            }).await;
+            
+            if let Err(e) = stop_result {
+                tracing::warn!("Stop app {} had error but treating as stopped: {}", uuid, e);
             }
         }
         
@@ -238,16 +231,8 @@ async fn handle_client_message(
         ClientMessage::SubscribeToApp { uuid } => {
             subscriptions.insert(uuid);
             
-            // Send output history for this app
-            if let Ok(app) = state.repository.get_app(uuid).await {
-                for output_line in &app.output_history {
-                    let _ = tx.send(ServerMessage::StdioOutput {
-                        uuid: app.metadata.uuid,
-                        output_type: output_line.output_type.clone(),
-                        data: output_line.data.clone(),
-                    }).await;
-                }
-            }
+            // Don't send output history on subscribe - we stream it live
+            // History is only needed on page refresh (ListApps)
         }
         
         ClientMessage::UnsubscribeFromApp { uuid } => {
@@ -319,13 +304,32 @@ async fn handle_client_message(
         }
         
         ClientMessage::DeleteApp { uuid } => {
+            // Stop the app if running
             let _ = state.runner.stop_app(uuid).await;
-            // TODO: Delete from repository
+            
+            // Delete from repository
+            match state.repository.delete_app(uuid).await {
+                Ok(()) => {
+                    tracing::info!("✅ Deleted app {}", uuid);
+                }
+                Err(e) => {
+                    tracing::error!("❌ Failed to delete app {}: {}", uuid, e);
+                }
+            }
+            
+            // Send updated app list
             let _ = tx.send(ServerMessage::AppList(state.repository.list_apps().await)).await;
         }
         
         ClientMessage::SetMetadata { uuid: _, meta: _ } => {
             // TODO: Update metadata
+        }
+        
+        ClientMessage::ClearOutput { uuid } => {
+            // Clear both output history and saved file
+            state.repository.clear_output_history(uuid).await;
+            let _ = state.repository.clear_saved_output(uuid).await;
+            tracing::info!("🧹 Cleared output for app {}", uuid);
         }
     }
 }
