@@ -4,16 +4,4 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 
-[[bin]]
-name = "unic0rn_hello_server"
-path = "src/main.rs"
-
-[[bin]]
-name = "unic0rn_hello_server_p2"
-path = "src/main_p2.rs"
-
-[[bin]]
-name = "test_p2"
-path = "src/test_p2.rs"
-
 [dependencies]
