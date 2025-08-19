@@ -7,6 +7,7 @@ use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use wasmtime::{Engine, Module, Store, Linker};
 use wasmtime::Config;
+use wasmtime::component::{Component, Linker as ComponentLinker};
 use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi::pipe::MemoryOutputPipe;
 use tracing::{info, error, warn};
@@ -45,8 +46,32 @@ impl WasmRunner {
     }
     
     /// Extract manifest from WASI app by running with UCRN_STAGE=manifest
+    /// Check if WASM bytes are a Component (Preview 2) or Module (Preview 1)
+    fn is_component(wasm_bytes: &[u8]) -> bool {
+        // Check for component model magic bytes
+        // Components start with the component version header
+        if wasm_bytes.len() < 8 {
+            return false;
+        }
+        
+        // WASM magic: 0x00 0x61 0x73 0x6D (same for both)
+        // Component version: 0x0d 0x00 instead of 0x01 0x00
+        wasm_bytes[0] == 0x00 && 
+        wasm_bytes[1] == 0x61 && 
+        wasm_bytes[2] == 0x73 && 
+        wasm_bytes[3] == 0x6D &&
+        wasm_bytes[4] == 0x0d && // Component version byte
+        wasm_bytes[5] == 0x00
+    }
+    
     pub async fn extract_manifest(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
         info!("🔍 Extracting manifest from WASI app");
+        
+        // Check if this is a Preview 2 Component
+        if Self::is_component(wasm_bytes) {
+            info!("🚀 Detected WASI Preview 2 Component!");
+            return self.extract_manifest_component(wasm_bytes).await;
+        }
         
         let module = Module::new(&self.engine, wasm_bytes)
             .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
@@ -148,6 +173,60 @@ impl WasmRunner {
             listen_ports,
         })
     }
+    
+    /// Extract manifest from WASI Preview 2 Component
+    async fn extract_manifest_component(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
+        info!("🚀 Extracting manifest from Preview 2 Component");
+        
+        let component = Component::new(&self.engine, wasm_bytes)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        
+        // Create pipes for output capture
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        let stderr_pipe = MemoryOutputPipe::new(4096);
+        
+        // Build WASI context for manifest extraction
+        let wasi_ctx = WasiCtxBuilder::new()
+            .stdout(stdout_pipe.clone())
+            .stderr(stderr_pipe.clone())
+            .env("UCRN_STAGE", "manifest")
+            .build_p1();
+        
+        // Create component linker
+        use wasmtime_wasi::bindings::Command;
+        
+        let mut linker = ComponentLinker::new(&self.engine);
+        wasmtime_wasi::add_to_linker_async(&mut linker)
+            .map_err(|e| AppError::InvalidWasm(format!("Failed to add WASI to linker: {}", e)))?;
+        
+        let mut store = Store::new(&self.engine, wasi_ctx);
+        
+        // Instantiate and run
+        let command = Command::instantiate_async(&mut store, &component, &linker).await
+            .map_err(|e| AppError::InvalidWasm(format!("Component instantiation failed: {}", e)))?;
+        
+        // Run the command
+        let result = command.wasi_cli_run()
+            .call_run(&mut store)
+            .await;
+        
+        // Ignore errors - we just want the output
+        let _ = result;
+        
+        drop(store);
+        
+        // Extract output
+        let manifest_text = if let Some(stdout_data) = stdout_pipe.try_into_inner() {
+            String::from_utf8_lossy(&stdout_data).to_string()
+        } else {
+            return Err(AppError::InvalidWasm("No manifest output from component".to_string()));
+        };
+        
+        info!("📋 Got component manifest: {}", manifest_text);
+        
+        // Parse using same format
+        Self::parse_manifest(&manifest_text)
+    }
 
     pub async fn start_app(
         &self,
@@ -163,9 +242,6 @@ impl WasmRunner {
         }
         drop(running);
 
-        let module = Module::new(&self.engine, &wasm_bytes)
-            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
-
         let (stop_tx, mut stop_rx) = mpsc::channel(1);
         let pid = std::process::id();
         
@@ -173,15 +249,49 @@ impl WasmRunner {
         let running_apps = self.running_apps.clone();
         let completion_tx = completion_tx.clone();
         
-        let handle = tokio::spawn(async move {
-            let result = Self::run_wasm_app(
-                engine,
-                module,
-                storage_dir,
-                repository,
-                uuid,
-                &mut stop_rx,
-            ).await;
+        // Check if this is a Component or Module
+        let is_component = Self::is_component(&wasm_bytes);
+        
+        let handle = if is_component {
+            info!("🚀 Starting WASI Preview 2 Component!");
+            
+            let component = Component::new(&self.engine, &wasm_bytes)
+                .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            
+            tokio::spawn(async move {
+                let result = Self::run_component_app(
+                    engine,
+                    component,
+                    storage_dir,
+                    repository,
+                    uuid,
+                    &mut stop_rx,
+                ).await;
+                
+                match result {
+                    Ok(()) => info!("Component {} completed successfully", uuid),
+                    Err(e) => error!("Component {} crashed: {}", uuid, e),
+                }
+                
+                if let Some(tx) = completion_tx {
+                    let _ = tx.send(uuid).await;
+                }
+            })
+        } else {
+            info!("Starting WASI Preview 1 Module");
+            
+            let module = Module::new(&self.engine, &wasm_bytes)
+                .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            
+            tokio::spawn(async move {
+                let result = Self::run_wasm_app(
+                    engine,
+                    module,
+                    storage_dir,
+                    repository,
+                    uuid,
+                    &mut stop_rx,
+                ).await;
 
             match result {
                 Ok(()) => {
@@ -204,7 +314,8 @@ impl WasmRunner {
             if let Some(tx) = completion_tx {
                 let _ = tx.send(uuid).await;
             }
-        });
+        })
+        };
 
         let mut running = self.running_apps.write().await;
         running.insert(uuid, RunningApp {
@@ -485,6 +596,83 @@ impl WasmRunner {
         // Clean up listeners
         drop(listeners);
         info!("✅ WASI app completed with REAL-TIME STREAMING!");
+        
+        exec_result
+    }
+    
+    /// Run a WASI Preview 2 Component
+    async fn run_component_app(
+        engine: Engine,
+        component: Component,
+        storage_dir: PathBuf,
+        repository: Arc<crate::repository::Repository>,
+        uuid: Uuid,
+        stop_rx: &mut mpsc::Receiver<()>,
+    ) -> anyhow::Result<()> {
+        info!("🚀🚀 Running WASI Preview 2 Component!");
+        
+        // Create streaming output pipes for real-time display
+        use wasmtime_wasi::pipe::MemoryOutputPipe;
+        
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        let stderr_pipe = MemoryOutputPipe::new(4096);
+        
+        // Build WASI context for component
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.stdout(stdout_pipe.clone());
+        wasi_builder.stderr(stderr_pipe.clone());
+        wasi_builder.inherit_env();
+        wasi_builder.env("UCRN_STAGE", "main");
+        wasi_builder.inherit_args();
+        wasi_builder.inherit_network();
+        
+        // Add storage directory if exists
+        if storage_dir.exists() {
+            use wasmtime_wasi::{DirPerms, FilePerms};
+            info!("📁 Providing filesystem access to: {:?}", storage_dir);
+            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
+        }
+        
+        let wasi_ctx = wasi_builder.build_p1();
+        
+        // Create component linker
+        let mut linker = ComponentLinker::new(&engine);
+        wasmtime_wasi::add_to_linker_async(&mut linker)
+            .map_err(|e| AppError::InvalidWasm(format!("Failed to add WASI to linker: {}", e)))?;
+        
+        let mut store = Store::new(&engine, wasi_ctx);
+        
+        // Get command interface
+        use wasmtime_wasi::bindings::Command;
+        let command = Command::instantiate_async(&mut store, &component, &linker).await?;
+        
+        info!("🚀 Starting Preview 2 Component execution!");
+        
+        // Run the component
+        let exec_result = tokio::select! {
+            result = command.wasi_cli_run().call_run(&mut store) => {
+                result.map(|_| ())
+            }
+            _ = stop_rx.recv() => {
+                info!("Component stop requested");
+                Ok(())
+            }
+        };
+        
+        // Flush remaining output
+        if let Some(data) = stdout_pipe.try_into_inner() {
+            if !data.is_empty() {
+                repository.append_output(uuid, OutputType::Stdout, data.to_vec()).await;
+            }
+        }
+        if let Some(data) = stderr_pipe.try_into_inner() {
+            if !data.is_empty() {
+                repository.append_output(uuid, OutputType::Stderr, data.to_vec()).await;
+            }
+        }
+        
+        drop(store);
+        info!("✅ Preview 2 Component completed!");
         
         exec_result
     }

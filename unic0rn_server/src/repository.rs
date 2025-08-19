@@ -116,22 +116,40 @@ impl Repository {
     
     fn validate_wasi_module(wasm: &[u8]) -> Result<(), AppError> {
         use wasmtime::{Engine, Module};
+        use wasmtime::component::Component;
+        
+        // Check if it's a Component (Preview 2) or Module (Preview 1)
+        let is_component = wasm.len() >= 8 && 
+            wasm[0] == 0x00 && 
+            wasm[1] == 0x61 && 
+            wasm[2] == 0x73 && 
+            wasm[3] == 0x6D &&
+            wasm[4] == 0x0d && // Component version
+            wasm[5] == 0x00;
         
         let engine = Engine::default();
-        let module = Module::new(&engine, wasm)
-            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
         
-        // Pure WASI Command applications only!
-        let has_wasi_imports = module.imports().any(|import| import.module() == "wasi_snapshot_preview1");
-        let has_start = module.exports().any(|export| export.name() == "_start");
-        
-        if !has_wasi_imports || !has_start {
-            return Err(AppError::InvalidWasm(
-                "Only pure WASI Command applications supported! Build with --target wasm32-wasip1".to_string()
-            ));
+        if is_component {
+            // Validate as Component
+            Component::new(&engine, wasm)
+                .map_err(|e| AppError::InvalidWasm(format!("Invalid WASI Component: {}", e)))?;
+            tracing::info!("✅ Valid WASI Preview 2 Component detected!");
+        } else {
+            // Validate as Module
+            let module = Module::new(&engine, wasm)
+                .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            
+            // Pure WASI Command applications only!
+            let has_wasi_imports = module.imports().any(|import| import.module() == "wasi_snapshot_preview1");
+            let has_start = module.exports().any(|export| export.name() == "_start");
+            
+            if !has_wasi_imports || !has_start {
+                return Err(AppError::InvalidWasm(
+                    "Only pure WASI Command applications supported! Build with --target wasm32-wasip1".to_string()
+                ));
+            }
+            tracing::info!("✅ Valid WASI Preview 1 Module detected!");
         }
-        
-        tracing::info!("✅ Valid WASI Command application detected!");
         
         Ok(())
     }
