@@ -611,16 +611,67 @@ impl WasmRunner {
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running WASI Preview 2 Component!");
         
-        // Create streaming output pipes for real-time display
-        use wasmtime_wasi::pipe::MemoryOutputPipe;
+        // Create streaming writers for real-time output (same as P1!)
+        use std::pin::Pin;
+        use std::task::{Context, Poll};
+        use tokio::io::AsyncWrite;
+        use wasmtime_wasi::{AsyncStdoutStream, pipe::AsyncWriteStream};
         
-        let stdout_pipe = MemoryOutputPipe::new(4096);
-        let stderr_pipe = MemoryOutputPipe::new(4096);
+        struct StreamWriter {
+            repository: Arc<crate::repository::Repository>,
+            uuid: Uuid,
+            output_type: OutputType,
+        }
         
-        // Build WASI context for component
+        impl AsyncWrite for StreamWriter {
+            fn poll_write(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+                buf: &[u8],
+            ) -> Poll<Result<usize, std::io::Error>> {
+                let data = buf.to_vec();
+                let repository = self.repository.clone();
+                let uuid = self.uuid;
+                let output_type = self.output_type.clone();
+                
+                // Write directly to repository for real-time streaming!
+                tokio::spawn(async move {
+                    info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
+                    repository.append_output(uuid, output_type, data).await;
+                });
+                
+                Poll::Ready(Ok(buf.len()))
+            }
+            
+            fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+            
+            fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+        
+        let stdout_writer = StreamWriter {
+            repository: repository.clone(),
+            uuid,
+            output_type: OutputType::Stdout,
+        };
+        
+        let stderr_writer = StreamWriter {
+            repository: repository.clone(),
+            uuid,
+            output_type: OutputType::Stderr,
+        };
+        
+        // Create AsyncStdoutStream wrappers for streaming output
+        let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
+        let stderr_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
+        
+        // Build WASI context for component with streaming outputs
         let mut wasi_builder = WasiCtxBuilder::new();
-        wasi_builder.stdout(stdout_pipe.clone());
-        wasi_builder.stderr(stderr_pipe.clone());
+        wasi_builder.stdout(stdout_stream);
+        wasi_builder.stderr(stderr_stream);
         wasi_builder.inherit_env();
         wasi_builder.env("UCRN_STAGE", "main");
         wasi_builder.inherit_args();
@@ -659,20 +710,7 @@ impl WasmRunner {
             }
         };
         
-        // Flush remaining output
-        if let Some(data) = stdout_pipe.try_into_inner() {
-            if !data.is_empty() {
-                repository.append_output(uuid, OutputType::Stdout, data.to_vec()).await;
-            }
-        }
-        if let Some(data) = stderr_pipe.try_into_inner() {
-            if !data.is_empty() {
-                repository.append_output(uuid, OutputType::Stderr, data.to_vec()).await;
-            }
-        }
-        
-        drop(store);
-        info!("✅ Preview 2 Component completed!");
+        info!("✅ Preview 2 Component completed with STREAMING!");
         
         exec_result
     }
