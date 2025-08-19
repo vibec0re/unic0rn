@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-
 // Simple metadata with regular Strings!
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppAbout {
@@ -139,22 +138,59 @@ pub struct FileInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ClientMessage {
     ListApps,
-    GetApp { uuid: Uuid },
-    StartApp { uuid: Uuid },
-    StopApp { uuid: Uuid },
-    RestartApp { uuid: Uuid },
-    AddApp { meta: AppMetadata, wasm: Vec<u8> },
-    UpdateApp { uuid: Uuid, wasm: Vec<u8> },
-    SetMetadata { uuid: Uuid, meta: AppMetadata },
-    DeleteApp { uuid: Uuid },
-    SubscribeToApp { uuid: Uuid },
-    UnsubscribeFromApp { uuid: Uuid },
+    GetApp {
+        uuid: Uuid,
+    },
+    StartApp {
+        uuid: Uuid,
+    },
+    StopApp {
+        uuid: Uuid,
+    },
+    RestartApp {
+        uuid: Uuid,
+    },
+    AddApp {
+        meta: AppMetadata,
+        wasm: Vec<u8>,
+    },
+    UpdateApp {
+        uuid: Uuid,
+        wasm: Vec<u8>,
+    },
+    SetMetadata {
+        uuid: Uuid,
+        meta: AppMetadata,
+    },
+    DeleteApp {
+        uuid: Uuid,
+    },
+    SubscribeToApp {
+        uuid: Uuid,
+    },
+    UnsubscribeFromApp {
+        uuid: Uuid,
+    },
     // File operations
-    ListFiles { uuid: Uuid },
-    UploadFile { uuid: Uuid, filename: String, data: Vec<u8> },
-    DownloadFile { uuid: Uuid, filename: String },
-    DeleteFile { uuid: Uuid, filename: String },
-    ClearOutput { uuid: Uuid },
+    ListFiles {
+        uuid: Uuid,
+    },
+    UploadFile {
+        uuid: Uuid,
+        filename: String,
+        data: Vec<u8>,
+    },
+    DownloadFile {
+        uuid: Uuid,
+        filename: String,
+    },
+    DeleteFile {
+        uuid: Uuid,
+        filename: String,
+    },
+    ClearOutput {
+        uuid: Uuid,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

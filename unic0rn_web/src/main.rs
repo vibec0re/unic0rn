@@ -1,8 +1,8 @@
-use yew::prelude::*;
-use yew_router::prelude::*;
-use web_sys::{WebSocket, MessageEvent, BinaryType, FileReader, DragEvent, File, HtmlInputElement};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
+use web_sys::{BinaryType, DragEvent, File, FileReader, HtmlInputElement, MessageEvent, WebSocket};
+use yew::prelude::*;
+use yew_router::prelude::*;
 
 use unic0rn_data::*;
 use uuid::Uuid;
@@ -52,12 +52,13 @@ impl Component for App {
 
     fn create(ctx: &Context<Self>) -> Self {
         ctx.link().send_message(Msg::Connect);
-        
+
         // Check URL for app UUID
         let selected_app = if let Some(window) = web_sys::window() {
             if let Ok(location) = window.location().pathname() {
                 if location.starts_with("/app/") {
-                    location.strip_prefix("/app/")
+                    location
+                        .strip_prefix("/app/")
                         .and_then(|s| Uuid::parse_str(s).ok())
                 } else {
                     None
@@ -68,7 +69,7 @@ impl Component for App {
         } else {
             None
         };
-        
+
         Self {
             ws: None,
             connected: false,
@@ -88,47 +89,47 @@ impl Component for App {
             Msg::Connect => {
                 let ws = WebSocket::new("ws://localhost:3030/ws").unwrap();
                 ws.set_binary_type(BinaryType::Arraybuffer);
-                
+
                 let link = ctx.link().clone();
                 let onmessage = Closure::wrap(Box::new(move |e: MessageEvent| {
                     if let Ok(array_buffer) = e.data().dyn_into::<js_sys::ArrayBuffer>() {
                         let array = js_sys::Uint8Array::new(&array_buffer);
                         let bytes = array.to_vec();
-                        
+
                         if let Ok(msg) = serde_cbor::from_slice::<ServerMessage>(&bytes) {
                             link.send_message(Msg::MessageReceived(msg));
                         }
                     }
                 }) as Box<dyn FnMut(MessageEvent)>);
-                
+
                 ws.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
                 onmessage.forget();
-                
+
                 let link = ctx.link().clone();
                 let onopen = Closure::wrap(Box::new(move |_| {
                     link.send_message(Msg::RefreshApps);
                 }) as Box<dyn FnMut(JsValue)>);
                 ws.set_onopen(Some(onopen.as_ref().unchecked_ref()));
                 onopen.forget();
-                
+
                 let link = ctx.link().clone();
                 let onerror = Closure::wrap(Box::new(move |_| {
                     link.send_message(Msg::Disconnected);
                 }) as Box<dyn FnMut(JsValue)>);
                 ws.set_onerror(Some(onerror.as_ref().unchecked_ref()));
                 onerror.forget();
-                
+
                 self.ws = Some(ws);
                 self.connected = true;
                 true
             }
-            
+
             Msg::Disconnected => {
                 self.connected = false;
                 self.ws = None;
                 true
             }
-            
+
             Msg::MessageReceived(msg) => {
                 web_sys::console::log_1(&format!("🔍 WebUI received message: {:?}", msg).into());
                 match msg {
@@ -136,46 +137,69 @@ impl Component for App {
                         self.apps = apps.clone();
                         // Auto-refresh files for all apps
                         for app in &apps {
-                            ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { 
-                                uuid: app.metadata.uuid 
-                            }));
+                            ctx.link()
+                                .send_message(Msg::SendMessage(ClientMessage::ListFiles {
+                                    uuid: app.metadata.uuid,
+                                }));
                         }
                     }
                     ServerMessage::AppStarted { uuid, .. } => {
                         ctx.link().send_message(Msg::RefreshApps);
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
                         // Refresh files for the started app
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                     }
                     ServerMessage::AppStopped { uuid, .. } => {
                         // Don't clear terminal - keep output visible after stop
                         ctx.link().send_message(Msg::RefreshApps);
                         // Refresh files after app stops (may have created new files!)
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                     }
-                    ServerMessage::StdioOutput { uuid, output_type: _, data } => {
-                        web_sys::console::log_1(&format!("🔍 WebUI received StdioOutput: {} bytes for {}", data.len(), uuid).into());
+                    ServerMessage::StdioOutput {
+                        uuid,
+                        output_type: _,
+                        data,
+                    } => {
+                        web_sys::console::log_1(
+                            &format!(
+                                "🔍 WebUI received StdioOutput: {} bytes for {}",
+                                data.len(),
+                                uuid
+                            )
+                            .into(),
+                        );
                         if let Ok(text) = String::from_utf8(data) {
-                            web_sys::console::log_1(&format!("📺 Adding terminal output: {:?}", text).into());
+                            web_sys::console::log_1(
+                                &format!("📺 Adding terminal output: {:?}", text).into(),
+                            );
                             let entry = self.terminal_outputs.entry(uuid).or_insert_with(Vec::new);
                             entry.push(text);
                             if entry.len() > 100 {
                                 entry.drain(0..50);
                             }
-                            
+
                             // Auto-scroll terminal to bottom if it's the selected app
                             if Some(uuid) == self.selected_app {
                                 let terminal_id = format!("terminal-{}", uuid);
                                 if let Some(window) = web_sys::window() {
                                     if let Some(document) = window.document() {
-                                        if let Some(element) = document.get_element_by_id(&terminal_id) {
-                                            if let Ok(html_element) = element.dyn_into::<web_sys::HtmlElement>() {
+                                        if let Some(element) =
+                                            document.get_element_by_id(&terminal_id)
+                                        {
+                                            if let Ok(html_element) =
+                                                element.dyn_into::<web_sys::HtmlElement>()
+                                            {
                                                 // Check if user is already at bottom (within 50px)
                                                 let scroll_height = html_element.scroll_height();
                                                 let scroll_top = html_element.scroll_top();
                                                 let client_height = html_element.client_height();
-                                                let at_bottom = (scroll_height - scroll_top - client_height) < 50;
-                                                
+                                                let at_bottom =
+                                                    (scroll_height - scroll_top - client_height)
+                                                        < 50;
+
                                                 // Only auto-scroll if already at bottom
                                                 if at_bottom {
                                                     html_element.set_scroll_top(scroll_height);
@@ -191,7 +215,8 @@ impl Component for App {
                         ctx.link().send_message(Msg::RefreshApps);
                         self.show_upload = false;
                         // Refresh files for the new app
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                         // NO AUTOSTART - manual only!
                     }
                     ServerMessage::Error { code: _, message } => {
@@ -204,9 +229,14 @@ impl Component for App {
                     }
                     ServerMessage::FileUploaded { uuid, filename: _ } => {
                         // Refresh file list
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                     }
-                    ServerMessage::FileData { uuid, filename, data } => {
+                    ServerMessage::FileData {
+                        uuid,
+                        filename,
+                        data,
+                    } => {
                         // Check if this is for viewing or downloading
                         if let Some((view_uuid, view_filename, _)) = &self.viewing_file {
                             if view_uuid == &uuid && view_filename == &filename {
@@ -216,22 +246,26 @@ impl Component for App {
                                 return true;
                             }
                         }
-                        
+
                         // Otherwise trigger download
-                        let blob = web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&js_sys::Uint8Array::from(&data[..]))).unwrap();
+                        let blob = web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(
+                            &js_sys::Uint8Array::from(&data[..]),
+                        ))
+                        .unwrap();
                         let url = web_sys::Url::create_object_url_with_blob(&blob).unwrap();
-                        
+
                         let document = web_sys::window().unwrap().document().unwrap();
                         let a = document.create_element("a").unwrap();
                         a.set_attribute("href", &url).unwrap();
                         a.set_attribute("download", &filename).unwrap();
                         a.dyn_ref::<web_sys::HtmlElement>().unwrap().click();
-                        
+
                         web_sys::Url::revoke_object_url(&url).unwrap();
                     }
                     ServerMessage::FileDeleted { uuid, filename: _ } => {
                         // Refresh file list
-                        ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                     }
                     ServerMessage::ResourceMetrics { uuid, metrics } => {
                         self.app_metrics.insert(uuid, metrics);
@@ -240,7 +274,7 @@ impl Component for App {
                 }
                 true
             }
-            
+
             Msg::SendMessage(msg) => {
                 if let Some(ref ws) = self.ws {
                     if let Ok(bytes) = serde_cbor::to_vec(&msg) {
@@ -250,12 +284,13 @@ impl Component for App {
                 }
                 false
             }
-            
+
             Msg::RefreshApps => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::ListApps));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::ListApps));
                 false
             }
-            
+
             Msg::SelectApp(uuid) => {
                 self.selected_app = Some(uuid);
                 // Update URL
@@ -264,48 +299,54 @@ impl Component for App {
                         let _ = history.push_state_with_url(
                             &wasm_bindgen::JsValue::NULL,
                             "",
-                            Some(&format!("/app/{}", uuid))
+                            Some(&format!("/app/{}", uuid)),
                         );
                     }
                 }
                 true
             }
-            
+
             Msg::StartApp(uuid) => {
                 // Clear terminal output before starting
                 self.terminal_outputs.remove(&uuid);
                 self.selected_app = Some(uuid);
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
                 true
             }
-            
+
             Msg::ClearTerminal(uuid) => {
                 // Clear local terminal
                 self.terminal_outputs.remove(&uuid);
                 // Clear server-side output history
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::ClearOutput { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::ClearOutput { uuid }));
                 true
             }
-            
+
             Msg::StopApp(uuid) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::StopApp { uuid }));
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::UnsubscribeFromApp { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::StopApp { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::UnsubscribeFromApp { uuid }));
                 false
             }
-            
+
             Msg::DeleteApp(uuid) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::DeleteApp { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::DeleteApp { uuid }));
                 self.terminal_outputs.remove(&uuid);
                 true
             }
-            
+
             Msg::UpdateApp(uuid) => {
                 self.updating_app = Some(uuid);
                 self.show_upload = true;
                 true
             }
-            
+
             Msg::ToggleUpdate(uuid) => {
                 if self.updating_app == Some(uuid) {
                     self.updating_app = None;
@@ -315,11 +356,11 @@ impl Component for App {
                 }
                 true
             }
-            
+
             Msg::FileDropped(file) => {
                 let file_name = file.name();
                 let reader = FileReader::new().unwrap();
-                
+
                 let link = ctx.link().clone();
                 let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
                     let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
@@ -331,17 +372,18 @@ impl Component for App {
                         }
                     }
                 }) as Box<dyn FnMut(web_sys::Event)>);
-                
+
                 reader.set_onload(Some(onload.as_ref().unchecked_ref()));
                 reader.read_as_array_buffer(&file).unwrap();
                 onload.forget();
-                
+
                 false
             }
-            
+
             Msg::FileLoaded(wasm, name) => {
                 if let Some(uuid) = self.updating_app {
-                    ctx.link().send_message(Msg::SendMessage(ClientMessage::UpdateApp { uuid, wasm }));
+                    ctx.link()
+                        .send_message(Msg::SendMessage(ClientMessage::UpdateApp { uuid, wasm }));
                     self.updating_app = None;
                     self.show_upload = false;
                 } else {
@@ -351,38 +393,44 @@ impl Component for App {
                         "User".to_string(),
                         "Uploaded WASM app".to_string(),
                     );
-                    ctx.link().send_message(Msg::SendMessage(ClientMessage::AddApp { meta, wasm }));
+                    ctx.link()
+                        .send_message(Msg::SendMessage(ClientMessage::AddApp { meta, wasm }));
                 }
                 false
             }
-            
+
             Msg::ToggleUpload => {
                 self.show_upload = !self.show_upload;
                 true
             }
-            
+
             // File management
             Msg::RefreshFiles(uuid) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                 false
             }
-            
+
             Msg::ShowFile(uuid, filename) => {
                 // Set viewing state and request file
                 self.viewing_file = Some((uuid, filename.clone(), String::new()));
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::DownloadFile { uuid, filename }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::DownloadFile {
+                        uuid,
+                        filename,
+                    }));
                 true
             }
-            
+
             Msg::CloseFileViewer => {
                 self.viewing_file = None;
                 true
             }
-            
+
             Msg::UploadFileToApp(uuid, file) => {
                 let file_name = file.name();
                 let reader = FileReader::new().unwrap();
-                
+
                 let link = ctx.link().clone();
                 let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
                     let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
@@ -390,51 +438,58 @@ impl Component for App {
                         if let Ok(array_buffer) = result.dyn_into::<js_sys::ArrayBuffer>() {
                             let array = js_sys::Uint8Array::new(&array_buffer);
                             let bytes = array.to_vec();
-                            link.send_message(Msg::FileUploadedToApp(uuid, file_name.clone(), bytes));
+                            link.send_message(Msg::FileUploadedToApp(
+                                uuid,
+                                file_name.clone(),
+                                bytes,
+                            ));
                         }
                     }
                 }) as Box<dyn FnMut(web_sys::Event)>);
-                
+
                 reader.set_onload(Some(onload.as_ref().unchecked_ref()));
                 reader.read_as_array_buffer(&file).unwrap();
                 onload.forget();
-                
+
                 false
             }
-            
+
             Msg::FileUploadedToApp(uuid, filename, data) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::UploadFile { 
-                    uuid, 
-                    filename, 
-                    data 
-                }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::UploadFile {
+                        uuid,
+                        filename,
+                        data,
+                    }));
                 false
             }
-            
+
             Msg::DownloadFile(uuid, filename) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::DownloadFile { 
-                    uuid, 
-                    filename 
-                }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::DownloadFile {
+                        uuid,
+                        filename,
+                    }));
                 false
             }
-            
+
             Msg::DeleteStorageFile(uuid, filename) => {
-                ctx.link().send_message(Msg::SendMessage(ClientMessage::DeleteFile { 
-                    uuid, 
-                    filename 
-                }));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::DeleteFile {
+                        uuid,
+                        filename,
+                    }));
                 false
             }
-            
         }
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
-        let selected_app = self.selected_app
+        let selected_app = self
+            .selected_app
             .and_then(|uuid| self.apps.iter().find(|a| a.metadata.uuid == uuid))
             .or_else(|| self.apps.first());
-        
+
         html! {
             <div style="display: flex; flex-direction: column; height: 100vh; background: var(--void-black); color: var(--text-primary); overflow: hidden;">
                 // Top Bar
@@ -456,7 +511,7 @@ impl Component for App {
                         </span>
                     </div>
                 </div>
-                
+
                 // Main Layout - 3 panels
                 <div style="flex: 1; display: flex; overflow: hidden;">
                     // Left Panel - App Matrix
@@ -467,9 +522,9 @@ impl Component for App {
                             </div>
                         </div>
                         <div style="padding: 0.5rem;">
-                            <button 
+                            <button
                                 onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
-                                class="cyber-btn" 
+                                class="cyber-btn"
                                 style="width: 100%; margin-bottom: 0.5rem;"
                             >
                                 {"[+] NEW_APP"}
@@ -479,13 +534,13 @@ impl Component for App {
                             {for self.apps.iter().map(|app| self.render_app_item(ctx, app))}
                         </div>
                         <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
-                            {format!("[RUNNING: {}/{}]", 
+                            {format!("[RUNNING: {}/{}]",
                                 self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
                                 self.apps.len()
                             )}
                         </div>
                     </div>
-                    
+
                     // Center Panel - Terminal Output
                     <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
                         <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,65,0.05); display: flex; justify-content: space-between; align-items: center;">
@@ -521,7 +576,7 @@ impl Component for App {
                             }
                         }}
                     </div>
-                    
+
                     // Right Panel - Controls & Files
                     <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
                         <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(255,0,127,0.05);">
@@ -536,7 +591,7 @@ impl Component for App {
                         }}
                     </div>
                 </div>
-                
+
                 // Bottom Bar
                 <div style="height: 30px; background: var(--terminal-gray); border-top: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: center; gap: 2rem; font-size: 0.75rem; color: var(--text-muted);">
                     <span>{"VIBEC0RE::ENGAGED"}</span>
@@ -549,13 +604,13 @@ impl Component for App {
                     <span style="color: var(--warning-amber);">{"│"}</span>
                     <span>{"v4.2.0"}</span>
                 </div>
-                
+
                 {if self.show_upload {
                     self.render_upload_modal(ctx)
                 } else {
                     html! {}
                 }}
-                
+
                 {self.render_file_viewer(ctx)}
             </div>
         }
@@ -578,9 +633,9 @@ impl App {
             AppStatus::Crashed { .. } => "var(--error-red)",
             _ => "var(--warning-amber)",
         };
-        
+
         html! {
-            <div 
+            <div
                 style="padding: 0.5rem; border: 1px solid var(--grid-lines); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s;"
                 class="hover:border-cyan-500"
                 onclick={ctx.link().callback(move |_| Msg::SelectApp(uuid))}
@@ -624,11 +679,11 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_terminal_full(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
         let output = self.terminal_outputs.get(uuid);
         let terminal_id = format!("terminal-{}", uuid);
-        
+
         html! {
             <div style="flex: 1; display: flex; flex-direction: column; background: black; color: var(--matrix-green); font-family: monospace; overflow: hidden;">
                 <div id={terminal_id.clone()} style="padding: 1rem; flex: 1; overflow-y: auto;">
@@ -653,12 +708,12 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_controls(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
         let uuid = app.metadata.uuid;
         let is_running = matches!(app.status, AppStatus::Running { .. });
         let files = self.app_files.get(&uuid).cloned().unwrap_or_default();
-        
+
         html! {
             <>
                 <div style="padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
@@ -682,12 +737,12 @@ impl App {
                                 >
                                     {"[▶ RUN]"}
                                 </button>
-                                <label 
+                                <label
                                     class="cyber-btn"
                                     style="cursor: pointer; display: flex; align-items: center; justify-content: center;"
                                 >
                                     {"[⚡ UPD]"}
-                                    <input 
+                                    <input
                                         type="file"
                                         accept=".wasm"
                                         style="display: none;"
@@ -721,13 +776,13 @@ impl App {
                         }
                     }}
                 </div>
-                
+
                 <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
                     <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
                         <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
                             {"[+] UPLOAD"}
-                            <input 
+                            <input
                                 type="file"
                                 style="display: none;"
                                 onchange={ctx.link().callback(move |e: Event| {
@@ -758,7 +813,7 @@ impl App {
                                         let filename_show = filename.clone();
                                         let filename_dl = filename.clone();
                                         let filename_del = filename.clone();
-                                        
+
                                         html! {
                                             <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
                                                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
@@ -806,7 +861,7 @@ impl App {
                         }}
                     </div>
                 </div>
-                
+
                 <div style="border-top: 1px solid var(--grid-lines); margin-top: auto; padding: 0.5rem;">
                     <div style="font-weight: 600; color: var(--cyber-pink); margin-bottom: 0.5rem;">
                         {"[APP SUMMARY]"}
@@ -828,7 +883,7 @@ impl App {
                             let app_fs_kb = self.app_files.get(&uuid)
                                 .map(|files| files.iter().map(|f| f.size).sum::<u64>())
                                 .unwrap_or(0) as f64 / 1024.0;
-                            
+
                             let runtime_str = if app_runtime < 60 {
                                 format!("{}s", app_runtime)
                             } else if app_runtime < 3600 {
@@ -836,11 +891,11 @@ impl App {
                             } else {
                                 format!("{}h {}m", app_runtime / 3600, (app_runtime % 3600) / 60)
                             };
-                            
+
                             html! {
                                 <>
                                     <div style="color: var(--matrix-green);">
-                                        {format!("STATUS: {}", 
+                                        {format!("STATUS: {}",
                                             match &app.status {
                                                 AppStatus::Running { .. } => "RUNNING",
                                                 AppStatus::Stopped => "STOPPED",
@@ -876,11 +931,11 @@ impl App {
             </>
         }
     }
-    
+
     fn render_upload_modal(&self, ctx: &Context<Self>) -> Html {
         let ondrop = ctx.link().callback(|e: DragEvent| {
             e.prevent_default();
-            
+
             if let Some(files) = e.data_transfer().and_then(|dt| dt.files()) {
                 if let Some(file) = files.item(0) {
                     return Msg::FileDropped(file);
@@ -888,11 +943,11 @@ impl App {
             }
             Msg::ToggleUpload
         });
-        
+
         let ondragover = Callback::from(|e: DragEvent| {
             e.prevent_default();
         });
-        
+
         let onchange = ctx.link().callback(|e: Event| {
             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
             if let Some(files) = input.files() {
@@ -902,20 +957,20 @@ impl App {
             }
             Msg::ToggleUpload
         });
-        
+
         html! {
             <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000;">
                 <div class="cyber-panel" style="width: 500px; padding: 2rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                         <h2 style="color: var(--cyber-cyan); font-weight: 800;">{"UPLOAD WASM MODULE"}</h2>
-                        <button 
+                        <button
                             onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
                             style="background: none; border: none; color: var(--error-red); font-size: 1.5rem; cursor: pointer;"
                         >
                             {"×"}
                         </button>
                     </div>
-                    <label for="file-upload" 
+                    <label for="file-upload"
                         style="display: block; padding: 3rem; border: 2px dashed var(--cyber-cyan); text-align: center; cursor: pointer; transition: all 0.3s;"
                         ondrop={ondrop}
                         ondragover={ondragover}
@@ -929,7 +984,7 @@ impl App {
                         <p style="color: var(--text-muted); font-size: 0.875rem;">
                             {"or click to select"}
                         </p>
-                        <input 
+                        <input
                             id="file-upload"
                             type="file"
                             accept=".wasm"
@@ -941,11 +996,11 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_app(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
         let uuid = app.metadata.uuid;
         let is_running = matches!(app.status, AppStatus::Running { .. });
-        
+
         html! {
             <div class="bg-gray-800 rounded-lg border border-gray-700">
                 <div class="p-6">
@@ -959,7 +1014,7 @@ impl App {
                                 // Size removed from AppInfo
                             </div>
                         </div>
-                        
+
                         <div class="flex gap-2">
                             {if is_running {
                                 let uuid_stop = uuid.clone();
@@ -1003,13 +1058,13 @@ impl App {
                             }}
                         </div>
                     </div>
-                    
+
                     <div class="flex items-center gap-2">
                         <span class="text-xs text-gray-500">{"Status:"}</span>
                         {self.render_status(&app.status)}
                     </div>
                 </div>
-                
+
                 {if is_running {
                     if let Some(metrics) = self.app_metrics.get(&uuid) {
                         html! {
@@ -1111,7 +1166,7 @@ impl App {
                 } else {
                     html! {}
                 }}
-                
+
                 // Always show file manager
                 <div class="border-t border-gray-700 p-4">
                     {self.render_file_manager(ctx, &uuid)}
@@ -1119,7 +1174,7 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_status(&self, status: &AppStatus) -> Html {
         let (text, color) = match status {
             AppStatus::Stopped => ("Stopped", "text-gray-500"),
@@ -1130,7 +1185,7 @@ impl App {
                         {format!("Running (PID: {})", pid)}
                     </span>
                 };
-            },
+            }
             AppStatus::Stopping => ("Stopping...", "text-orange-500"),
             AppStatus::Crashed { error, .. } => {
                 return html! {
@@ -1138,17 +1193,17 @@ impl App {
                         {"Crashed: "}{error}
                     </span>
                 };
-            },
+            }
         };
-        
+
         html! {
             <span class={format!("text-xs {}", color)}>{text}</span>
         }
     }
-    
+
     fn render_terminal(&self, uuid: &Uuid) -> Html {
         let output = self.terminal_outputs.get(uuid);
-        
+
         html! {
             <div class="bg-black p-4 font-mono text-sm text-green-400 max-h-64 overflow-y-auto">
                 {if let Some(lines) = output {
@@ -1167,11 +1222,11 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_file_manager(&self, ctx: &Context<Self>, uuid: &Uuid) -> Html {
         let uuid = *uuid;
         let files = self.app_files.get(&uuid).cloned().unwrap_or_default();
-        
+
         let onchange = ctx.link().callback(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
             if let Some(files) = input.files() {
@@ -1181,21 +1236,21 @@ impl App {
             }
             Msg::RefreshFiles(uuid)
         });
-        
+
         html! {
             <div class="bg-gray-800 rounded p-4">
                 <div class="flex justify-between items-center mb-4">
                     <h4 class="text-lg font-semibold text-cyan-400">{"📁 Storage Files"}</h4>
                     <label class="px-3 py-1 bg-green-600 hover:bg-green-700 rounded text-sm cursor-pointer transition">
                         {"Upload File"}
-                        <input 
+                        <input
                             type="file"
                             class="hidden"
                             onchange={onchange}
                         />
                     </label>
                 </div>
-                
+
                 {if files.is_empty() {
                     html! {
                         <p class="text-gray-500 text-center py-4">{"No files in storage"}</p>
@@ -1208,7 +1263,7 @@ impl App {
                                 let filename_dl = filename.clone();
                                 let filename_del = filename.clone();
                                 let size = format_file_size(file.size);
-                                
+
                                 html! {
                                     <div class="flex justify-between items-center bg-gray-700 rounded p-2">
                                         <div class="flex-1">
@@ -1244,7 +1299,7 @@ impl App {
             </div>
         }
     }
-    
+
     fn render_file_viewer(&self, ctx: &Context<Self>) -> Html {
         if let Some((_uuid, filename, content)) = &self.viewing_file {
             html! {
@@ -1274,11 +1329,11 @@ impl App {
             html! {}
         }
     }
-    
+
     fn render_upload(&self, ctx: &Context<Self>) -> Html {
         let ondrop = ctx.link().callback(|e: DragEvent| {
             e.prevent_default();
-            
+
             if let Some(files) = e.data_transfer().and_then(|dt| dt.files()) {
                 if let Some(file) = files.item(0) {
                     return Msg::FileDropped(file);
@@ -1286,11 +1341,11 @@ impl App {
             }
             Msg::ToggleUpload
         });
-        
+
         let ondragover = Callback::from(|e: DragEvent| {
             e.prevent_default();
         });
-        
+
         let onchange = ctx.link().callback(|e: Event| {
             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
             if let Some(files) = input.files() {
@@ -1300,10 +1355,10 @@ impl App {
             }
             Msg::ToggleUpload
         });
-        
+
         html! {
             <div class="mb-8">
-                <label for="file-upload" 
+                <label for="file-upload"
                     class="block p-8 bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 text-center cursor-pointer hover:bg-gray-750 transition"
                     ondrop={ondrop}
                     ondragover={ondragover}
@@ -1322,7 +1377,7 @@ impl App {
                             "or click to select file"
                         }}
                     </p>
-                    <input 
+                    <input
                         id="file-upload"
                         type="file"
                         accept=".wasm"

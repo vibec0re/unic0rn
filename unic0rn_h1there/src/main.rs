@@ -1,9 +1,9 @@
 // Pure WASI Command Application with the new #[unic0rn] macro! 🚀
 
-use unic0rn_sdk::{unic0rn};
+use unic0rn_sdk::unic0rn;
 
-use std::{thread, time::Duration};
 use std::fs;
+use std::{thread, time::Duration};
 
 #[unic0rn(
     name = "App02 - Hi<3 NeXGEN",
@@ -27,6 +27,4 @@ fn main() {
         thread::sleep(Duration::from_millis(500));
         println!("> V1B3C0RELVL::[{}]", i);
     }
-    
 }
-    

@@ -1,12 +1,11 @@
+use crate::runner::WasmRunner;
+use chrono::Utc;
+use dashmap::DashMap;
 use std::path::{Path, PathBuf};
-use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::fs;
+use unic0rn_data::{AppError, AppInfo, AppMetadata, AppStatus};
 use uuid::Uuid;
-use dashmap::DashMap;
-use unic0rn_data::{AppMetadata, AppInfo, AppStatus, AppError};
-use chrono::Utc;
-use crate::runner::WasmRunner;
 
 pub struct Repository {
     base_path: PathBuf,
@@ -15,23 +14,26 @@ pub struct Repository {
 }
 
 impl Repository {
-    pub async fn new<P: AsRef<Path>>(base_path: P, runner: Arc<WasmRunner>) -> anyhow::Result<Self> {
+    pub async fn new<P: AsRef<Path>>(
+        base_path: P,
+        runner: Arc<WasmRunner>,
+    ) -> anyhow::Result<Self> {
         let base_path = base_path.as_ref().to_path_buf();
         fs::create_dir_all(&base_path).await?;
-        
+
         let repo = Self {
             base_path,
             apps: DashMap::new(),
             runner,
         };
-        
+
         repo.scan_directory().await?;
         Ok(repo)
     }
 
     async fn scan_directory(&self) -> anyhow::Result<()> {
         let mut entries = fs::read_dir(&self.base_path).await?;
-        
+
         while let Some(entry) = entries.next_entry().await? {
             if entry.file_type().await?.is_dir() {
                 if let Ok(uuid) = Uuid::parse_str(&entry.file_name().to_string_lossy()) {
@@ -41,7 +43,7 @@ impl Repository {
                 }
             }
         }
-        
+
         Ok(())
     }
 
@@ -49,13 +51,13 @@ impl Repository {
         let app_dir = self.app_dir(uuid);
         let meta_path = app_dir.join("app.meta.toml");
         let wasm_path = app_dir.join("app.wasm");
-        
+
         let meta_content = fs::read_to_string(meta_path).await?;
         let metadata: AppMetadata = toml::from_str(&meta_content)?;
-        
+
         let wasm_metadata = fs::metadata(wasm_path).await?;
         let _size_bytes = wasm_metadata.len();
-        
+
         Ok(AppInfo {
             metadata,
             status: AppStatus::Stopped,
@@ -63,71 +65,82 @@ impl Repository {
         })
     }
 
-    pub async fn add_app(&self, mut metadata: AppMetadata, wasm: Vec<u8>) -> Result<Uuid, AppError> {
+    pub async fn add_app(
+        &self,
+        mut metadata: AppMetadata,
+        wasm: Vec<u8>,
+    ) -> Result<Uuid, AppError> {
         // Validate it's a WASI module
         Self::validate_wasi_module(&wasm)?;
-        
+
         // Extract manifest from WASI app using UCRN_STAGE=manifest
         match self.runner.extract_manifest(&wasm).await {
             Ok(manifest) => {
                 // Use extracted manifest!
-                tracing::info!("🎉 Extracted manifest: name={}, author={}, contact={}", 
-                    manifest.name, manifest.author, manifest.contact);
-                metadata.about = manifest.into();  // Convert AppManifest to AppAbout
-            },
+                tracing::info!(
+                    "🎉 Extracted manifest: name={}, author={}, contact={}",
+                    manifest.name,
+                    manifest.author,
+                    manifest.contact
+                );
+                metadata.about = manifest.into(); // Convert AppManifest to AppAbout
+            }
             Err(e) => {
                 // Keep user-provided metadata as fallback
-                tracing::warn!("Could not extract manifest, using user-provided metadata: {}", e);
+                tracing::warn!(
+                    "Could not extract manifest, using user-provided metadata: {}",
+                    e
+                );
             }
         }
-        
+
         let uuid = metadata.uuid;
         let app_dir = self.app_dir(uuid);
-        
+
         fs::create_dir_all(&app_dir).await?;
-        
+
         // Create storage directory for user files
         let storage_dir = app_dir.join("storage");
         fs::create_dir_all(&storage_dir).await?;
         tracing::info!("📁 Created storage directory: {:?}", storage_dir);
-        
+
         let wasm_path = app_dir.join("app.wasm");
         fs::write(wasm_path, &wasm).await?;
-        
+
         metadata.created_at = Utc::now();
         metadata.updated_at = metadata.created_at;
-        
+
         // Save metadata as TOML for persistence (now with extracted metadata!)
         let meta_path = app_dir.join("app.meta.toml");
-        let meta_content = toml::to_string_pretty(&metadata)
-            .map_err(|e| AppError::Internal(e.to_string()))?;
+        let meta_content =
+            toml::to_string_pretty(&metadata).map_err(|e| AppError::Internal(e.to_string()))?;
         fs::write(meta_path, meta_content).await?;
-        
+
         let info = AppInfo {
             metadata,
             status: AppStatus::Stopped,
             output_history: Vec::new(),
         };
-        
+
         self.apps.insert(uuid, info);
         Ok(uuid)
     }
-    
+
     fn validate_wasi_module(wasm: &[u8]) -> Result<(), AppError> {
-        use wasmtime::{Engine, Module};
         use wasmtime::component::Component;
-        
+        use wasmtime::{Engine, Module};
+
         // Check if it's a Component (Preview 2) or Module (Preview 1)
-        let is_component = wasm.len() >= 8 && 
-            wasm[0] == 0x00 && 
-            wasm[1] == 0x61 && 
-            wasm[2] == 0x73 && 
+        let is_component = wasm.len() >= 8 &&
+            wasm[0] == 0x00 &&
+            wasm[1] == 0x61 &&
+            wasm[2] == 0x73 &&
             wasm[3] == 0x6D &&
             wasm[4] == 0x0d && // Component version
             wasm[5] == 0x00;
-        
+
         let engine = Engine::default();
-        
+
         if is_component {
             // Validate as Component
             Component::new(&engine, wasm)
@@ -135,13 +148,15 @@ impl Repository {
             tracing::info!("✅ Valid WASI Preview 2 Component detected!");
         } else {
             // Validate as Module
-            let module = Module::new(&engine, wasm)
-                .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
-            
+            let module =
+                Module::new(&engine, wasm).map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+
             // Pure WASI Command applications only!
-            let has_wasi_imports = module.imports().any(|import| import.module() == "wasi_snapshot_preview1");
+            let has_wasi_imports = module
+                .imports()
+                .any(|import| import.module() == "wasi_snapshot_preview1");
             let has_start = module.exports().any(|export| export.name() == "_start");
-            
+
             if !has_wasi_imports || !has_start {
                 return Err(AppError::InvalidWasm(
                     "Only pure WASI Command applications supported! Build with --target wasm32-wasip1".to_string()
@@ -149,7 +164,7 @@ impl Repository {
             }
             tracing::info!("✅ Valid WASI Preview 1 Module detected!");
         }
-        
+
         Ok(())
     }
 
@@ -157,14 +172,14 @@ impl Repository {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
+
         // Validate it's a WASI module
         Self::validate_wasi_module(&wasm)?;
-        
+
         let app_dir = self.app_dir(uuid);
         let wasm_path = app_dir.join("app.wasm");
         fs::write(wasm_path, &wasm).await?;
-        
+
         // Try to extract updated metadata
         if let Some(mut info) = self.apps.get_mut(&uuid) {
             // Try to extract manifest from the updated WASI app
@@ -173,33 +188,59 @@ impl Repository {
                 info.metadata.about = manifest.into();
             }
             info.metadata.updated_at = Utc::now();
-            
+
             // Update the cached TOML
             let meta_path = app_dir.join("app.meta.toml");
             let meta_content = toml::to_string_pretty(&info.metadata)
                 .map_err(|e| AppError::Internal(e.to_string()))?;
             fs::write(meta_path, meta_content).await?;
         }
-        
+
         Ok(())
     }
 
+    pub async fn update_metadata(&self, uuid: Uuid, metadata: AppMetadata) -> Result<(), AppError> {
+        if let Some(mut info) = self.apps.get_mut(&uuid) {
+            // Update metadata fields while preserving UUID and timestamps
+            info.metadata.about = metadata.about;
+            info.metadata.updated_at = Utc::now();
+
+            // Save updated metadata to disk
+            let app_dir = self.app_dir(uuid);
+            let meta_path = app_dir.join("app.meta.toml");
+            let meta_content = toml::to_string_pretty(&info.metadata)
+                .map_err(|e| AppError::Internal(e.to_string()))?;
+            fs::write(meta_path, meta_content).await?;
+
+            Ok(())
+        } else {
+            Err(AppError::NotFound(uuid))
+        }
+    }
+
     pub async fn get_app(&self, uuid: Uuid) -> Result<AppInfo, AppError> {
-        self.apps.get(&uuid)
+        self.apps
+            .get(&uuid)
             .map(|entry| entry.clone())
             .ok_or(AppError::NotFound(uuid))
     }
 
     pub async fn list_apps(&self) -> Vec<AppInfo> {
-        self.apps.iter()
+        self.apps
+            .iter()
             .map(|entry| entry.value().clone())
             .collect()
     }
-    
-    pub async fn append_output(&self, uuid: Uuid, output_type: unic0rn_data::OutputType, data: Vec<u8>) {
-        use unic0rn_data::OutputLine;
+
+    pub async fn append_output(
+        &self,
+        uuid: Uuid,
+        output_type: unic0rn_data::OutputType,
+        data: Vec<u8>,
+    ) {
         use chrono::Utc;
-        
+        use unic0rn_data::OutputLine;
+
         if let Some(mut app) = self.apps.get_mut(&uuid) {
             let output_line = OutputLine {
                 timestamp: Utc::now(),
@@ -209,7 +250,7 @@ impl Repository {
             app.output_history.push(output_line);
         }
     }
-    
+
     pub async fn clear_output_history(&self, uuid: Uuid) {
         if let Some(mut app) = self.apps.get_mut(&uuid) {
             app.output_history.clear();
@@ -220,13 +261,13 @@ impl Repository {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
+
         let app_dir = self.app_dir(uuid);
         if app_dir.exists() {
             fs::remove_dir_all(app_dir).await?;
         }
         self.apps.remove(&uuid);
-        
+
         tracing::info!("🗑️ Deleted app {}", uuid);
         Ok(())
     }
@@ -235,13 +276,14 @@ impl Repository {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
+
         let wasm_path = self.app_dir(uuid).join("app.wasm");
         Ok(fs::read(wasm_path).await?)
     }
 
     pub fn update_status(&self, uuid: Uuid, status: AppStatus) -> Result<(), AppError> {
-        self.apps.get_mut(&uuid)
+        self.apps
+            .get_mut(&uuid)
             .map(|mut entry| {
                 entry.status = status;
             })
@@ -251,19 +293,19 @@ impl Repository {
     fn app_dir(&self, uuid: Uuid) -> PathBuf {
         self.base_path.join(uuid.to_string())
     }
-    
+
     pub fn storage_dir(&self, uuid: Uuid) -> PathBuf {
         self.app_dir(uuid).join("storage")
     }
-    
+
     pub async fn list_files(&self, uuid: Uuid) -> Result<Vec<unic0rn_data::FileInfo>, AppError> {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
+
         let storage_dir = self.storage_dir(uuid);
         let mut files = Vec::new();
-        
+
         if storage_dir.exists() {
             let mut entries = fs::read_dir(&storage_dir).await?;
             while let Some(entry) = entries.next_entry().await? {
@@ -278,52 +320,66 @@ impl Repository {
                 }
             }
         }
-        
+
         Ok(files)
     }
-    
-    pub async fn upload_file(&self, uuid: Uuid, filename: &str, data: &[u8]) -> Result<(), AppError> {
+
+    pub async fn upload_file(
+        &self,
+        uuid: Uuid,
+        filename: &str,
+        data: &[u8],
+    ) -> Result<(), AppError> {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
+
         // Sanitize filename - only allow simple filenames
-        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
-        
+        let safe_filename = filename
+            .replace("..", "")
+            .replace("/", "")
+            .replace("\\", "");
+
         let file_path = self.storage_dir(uuid).join(&safe_filename);
         fs::write(file_path, data).await?;
-        
+
         Ok(())
     }
-    
+
     pub async fn download_file(&self, uuid: Uuid, filename: &str) -> Result<Vec<u8>, AppError> {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
-        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
+
+        let safe_filename = filename
+            .replace("..", "")
+            .replace("/", "")
+            .replace("\\", "");
         let file_path = self.storage_dir(uuid).join(&safe_filename);
-        
+
         let data = fs::read(file_path).await?;
         Ok(data)
     }
-    
+
     pub async fn delete_file(&self, uuid: Uuid, filename: &str) -> Result<(), AppError> {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
-        
-        let safe_filename = filename.replace("..", "").replace("/", "").replace("\\", "");
+
+        let safe_filename = filename
+            .replace("..", "")
+            .replace("/", "")
+            .replace("\\", "");
         let file_path = self.storage_dir(uuid).join(&safe_filename);
-        
+
         fs::remove_file(file_path).await?;
         Ok(())
     }
-    
+
     pub async fn save_output(&self, uuid: Uuid, output: &str) -> Result<(), AppError> {
         let app_dir = self.app_dir(uuid);
         let output_path = app_dir.join("app.output");
-        
+
         // Append to file instead of overwriting
         use tokio::io::AsyncWriteExt;
         let mut file = tokio::fs::OpenOptions::new()
@@ -334,7 +390,7 @@ impl Repository {
         file.write_all(output.as_bytes()).await?;
         Ok(())
     }
-    
+
     pub async fn clear_saved_output(&self, uuid: Uuid) -> Result<(), AppError> {
         let app_dir = self.app_dir(uuid);
         let output_path = app_dir.join("app.output");
@@ -343,11 +399,11 @@ impl Repository {
         }
         Ok(())
     }
-    
+
     pub async fn load_output(&self, uuid: Uuid) -> Result<Option<String>, AppError> {
         let app_dir = self.app_dir(uuid);
         let output_path = app_dir.join("app.output");
-        
+
         if output_path.exists() {
             let output = fs::read_to_string(output_path).await?;
             Ok(Some(output))

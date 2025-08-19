@@ -2,12 +2,7 @@ mod repository;
 mod runner;
 mod websocket;
 
-use axum::{
-    Router,
-    routing::get,
-    extract::ws::WebSocketUpgrade,
-    response::IntoResponse,
-};
+use axum::{extract::ws::WebSocketUpgrade, response::IntoResponse, routing::get, Router};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
@@ -34,7 +29,7 @@ async fn main() -> anyhow::Result<()> {
 
     let runner = Arc::new(WasmRunner::new());
     let repository = Repository::new("./repository", runner.clone()).await?;
-    
+
     let app_state = AppState {
         repository: Arc::new(repository),
         runner,

@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{parse_macro_input, parse::Parse, parse::ParseStream, ItemFn, Lit, Token};
+use syn::{parse::Parse, parse::ParseStream, parse_macro_input, ItemFn, Lit, Token};
 
 // Custom parser for the macro attributes
 struct Unic0rnArgs {
@@ -20,12 +20,12 @@ impl Parse for Unic0rnArgs {
             version: None,
             description: None,
         };
-        
+
         while !input.is_empty() {
             let ident: syn::Ident = input.parse()?;
             input.parse::<Token![=]>()?;
             let value: Lit = input.parse()?;
-            
+
             if let Lit::Str(lit_str) = value {
                 match ident.to_string().as_str() {
                     "name" => args.name = Some(lit_str.value()),
@@ -36,18 +36,18 @@ impl Parse for Unic0rnArgs {
                     _ => {}
                 }
             }
-            
+
             if !input.is_empty() {
                 input.parse::<Token![,]>()?;
             }
         }
-        
+
         Ok(args)
     }
 }
 
 /// The #[unic0rn] attribute macro for WASI applications
-/// 
+///
 /// Usage:
 /// ```rust
 /// #[unic0rn(
@@ -65,29 +65,31 @@ impl Parse for Unic0rnArgs {
 pub fn unic0rn(args: TokenStream, input: TokenStream) -> TokenStream {
     let args = parse_macro_input!(args as Unic0rnArgs);
     let input_fn = parse_macro_input!(input as ItemFn);
-    
+
     // Default values
     let name = args.name.unwrap_or_else(|| "Unic0rn App".to_string());
     let author = args.author.unwrap_or_else(|| "Unknown".to_string());
     let contact = args.contact.unwrap_or_else(|| "No contact".to_string());
     let version = args.version.unwrap_or_else(|| "0.1.0".to_string());
-    let description = args.description.unwrap_or_else(|| "A Unic0rn WASI application".to_string());
-    
+    let description = args
+        .description
+        .unwrap_or_else(|| "A Unic0rn WASI application".to_string());
+
     // Extract the original function body
     let fn_block = &input_fn.block;
-    
+
     // Rename the user's function to app_main internally
     let app_main = quote::format_ident!("app_main");
-    
+
     // Generate the wrapped main function
     let output = quote! {
         fn #app_main() {
             #fn_block
         }
-        
+
         fn main() {
             use unic0rn_sdk::{get_stage, Stage, AppManifest};
-            
+
             match get_stage() {
                 Stage::Manifest => {
                     let manifest = AppManifest::new(
@@ -105,6 +107,6 @@ pub fn unic0rn(args: TokenStream, input: TokenStream) -> TokenStream {
             }
         }
     };
-    
+
     TokenStream::from(output)
 }
