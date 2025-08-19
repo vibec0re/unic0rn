@@ -563,7 +563,10 @@ impl WasmRunner {
         let mut store = Store::new(&engine, wasi_ctx);
 
         // Set practically infinite fuel for tracking without limits!
-        let _ = store.set_fuel(u64::MAX);
+        store.set_fuel(u64::MAX).unwrap_or_else(|e| {
+            error!("❌ Failed to set fuel: {}", e);
+        });
+        info!("⛽ Initial fuel set to u64::MAX");
 
         let start_time = Instant::now();
 
@@ -587,11 +590,16 @@ impl WasmRunner {
             }
         };
 
-        // Track fuel consumption
-        if let Ok(remaining) = store.get_fuel() {
-            let consumed = u64::MAX.saturating_sub(remaining);
-            *fuel_tracker.write().await = consumed;
-            info!("⛽ Module consumed {} fuel units", consumed);
+        // Track fuel consumption  
+        let consumed = store.get_fuel()
+            .map(|remaining| u64::MAX.saturating_sub(remaining))
+            .unwrap_or(0);
+        
+        *fuel_tracker.write().await = consumed;
+        if consumed > 0 {
+            info!("⛽ Consumed {} fuel units", consumed);
+        } else {
+            info!("⚠️ No fuel consumed (fuel metering may not be working)");
         }
 
         drop(store);
@@ -702,7 +710,10 @@ impl WasmRunner {
         let mut store = Store::new(&engine, wasi_ctx);
         
         // Set practically infinite fuel for tracking without limits!
-        let _ = store.set_fuel(u64::MAX);
+        store.set_fuel(u64::MAX).unwrap_or_else(|e| {
+            error!("❌ Failed to set fuel: {}", e);
+        });
+        info!("⛽ Initial fuel set to u64::MAX");
 
         // Get command interface
         use wasmtime_wasi::bindings::Command;
@@ -722,10 +733,15 @@ impl WasmRunner {
         };
         
         // Track fuel consumption
-        if let Ok(remaining) = store.get_fuel() {
-            let consumed = u64::MAX.saturating_sub(remaining);
-            *fuel_tracker.write().await = consumed;
-            info!("⛽ Component consumed {} fuel units", consumed);
+        match store.get_fuel() {
+            Ok(remaining) => {
+                let consumed = u64::MAX.saturating_sub(remaining);
+                *fuel_tracker.write().await = consumed;
+                info!("⛽ Component consumed {} fuel units (remaining: {})", consumed, remaining);
+            }
+            Err(e) => {
+                error!("❌ Failed to get fuel: {}", e);
+            }
         }
 
         info!("✅ Preview 2 Component completed with STREAMING!");
