@@ -496,7 +496,7 @@ impl Component for App {
                 <div style="height: 40px; background: var(--terminal-gray); border-bottom: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem;">
                     <div style="display: flex; align-items: center; gap: 1rem;">
                         <span class="neon-text" style="color: var(--cyber-cyan); font-weight: 800; font-size: 1.2rem;">
-                            {"UNIC0RN_WEBRUNNER_v4.2.0"}
+                            {"UNIC0RN_v4.2.0"}
                         </span>
                         <div style="background: var(--matrix-green); padding: 2px 8px; font-size: 0.75rem; color: black; font-weight: 600;">
                             {"▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓"}
@@ -517,8 +517,8 @@ impl Component for App {
                     // Left Panel - App Matrix
                     <div class="cyber-panel" style="width: 300px; display: flex; flex-direction: column; border-right: 1px solid var(--grid-lines);">
                         <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,255,0.05);">
-                            <div style="color: var(--cyber-cyan); font-weight: 600; text-align: center;">
-                                {"◢ APP_MATRIX ◣"}
+                            <div style="color: var(--cyber-cyan); font-weight: 600; text-align: center; padding: 2px;">
+                                {"◢ LAUNCHPAD ◣"}
                             </div>
                         </div>
                         <div style="padding: 0.5rem;">
@@ -580,7 +580,7 @@ impl Component for App {
                     // Right Panel - Controls & Files
                     <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
                         <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(255,0,127,0.05);">
-                            <div style="color: var(--cyber-pink); font-weight: 600; text-align: center;">
+                            <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px;">
                                 {"◢ CONTROLS ◣"}
                             </div>
                         </div>
