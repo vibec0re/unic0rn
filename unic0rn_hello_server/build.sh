@@ -13,7 +13,7 @@ if [ $? -eq 0 ]; then
     cp ../target/wasm32-wasip2/release/unic0rn_hello_server.wasm ../unic0rn_hello_server.wasm
     
     echo "📦 Output: ../unic0rn_hello_server.wasm"
-    echo "🔌 TCP Server will bind to port 9090"
+    echo "🔌 TCP Server will bind to port 1337 (l33t!)"
     echo "💫 Text transformation: hello → h3ll0"
     echo "📤 Upload with: cargo run --bin unic0rn_cli -- upload ../unic0rn_hello_server.wasm"
 else

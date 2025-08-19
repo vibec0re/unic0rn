@@ -5,3 +5,4 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
+unic0rn_sdk = { path = "../unic0rn_sdk" }

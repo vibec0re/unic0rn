@@ -1,5 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use unic0rn_sdk::unic0rn;
 
 // Transform text to v1b3c0re style! <3
 fn v1b3c0re_transform(input: &str) -> String {
@@ -74,20 +75,16 @@ fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
     Ok(())
 }
 
+#[unic0rn(
+    name = "v1b3c0re Echo Server",
+    author = "vibec0re",
+    contact = "vibes@c0re.net",
+    version = "1.3.3.7",
+    description = "WASI P2 TCP echo server with v1b3c0re transformation on port 1337!"
+)]
 fn main() {
-    // Check if we're in manifest stage
-    if std::env::var("UCRN_STAGE").as_deref() == Ok("manifest") {
-        println!("APPv1");
-        println!("NAME: v1b3c0re Echo Server");
-        println!("AUTHOR: vibec0re");
-        println!("CONTACT: vibes@c0re.net");
-        println!("VERSION: 1.3.3.7");
-        println!("DESCRIPTION: WASI P2 TCP echo server with v1b3c0re transformation on port 1337");
-        return;
-    }
-    
     println!("🦄 V1B3C0RE ECH0 SERVER! <3 <3 <3");
-    println!("Hiiiiii <3 <3 <3");
+    println!("💫 Hiiiiii <3 <3 <3");
     
     // Try to bind directly - IT WORKS!!!
     match TcpListener::bind("0.0.0.0:1337") {

@@ -1,6 +1,6 @@
 // Pure WASI Command Application with the new #[unic0rn] macro! 🚀
 
-use unic0rn_sdk::{unic0rn, format_banner, success, info};
+use unic0rn_sdk::unic0rn;
 
 use std::{thread, time::Duration};
 use std::io::{self, Write};
@@ -13,11 +13,9 @@ use std::io::{self, Write};
     description = "Pure WASI Command app demonstrating the new macro-based architecture!"
 )]
 fn main() {
-    println!("hiiiii there!!");
-
-    println!("{}", format_banner("Hello from Pure WASI Command App!"));
-    println!("{}", success("Standard WASI binary with clean macro!"));
-    println!("{}", info("Environment-based stages working!"));
+    println!("🦄 Hello from Pure WASI Command App!");
+    println!("✨ Standard WASI binary with clean macro!");
+    println!("🎭 Environment-based stages working!");
     
     println!("👋 Vibec0re!");
     
