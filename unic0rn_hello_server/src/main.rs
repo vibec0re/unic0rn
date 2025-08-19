@@ -78,23 +78,22 @@ fn main() {
     // Check if we're in manifest stage
     if std::env::var("UCRN_STAGE").as_deref() == Ok("manifest") {
         println!("APPv1");
-        println!("NAME: v1b3c0re Echo Server P2");
+        println!("NAME: v1b3c0re Echo Server");
         println!("AUTHOR: vibec0re");
         println!("CONTACT: vibes@c0re.net");
-        println!("VERSION: 2.0.0");
-        println!("DESCRIPTION: WASI Preview 2 TCP echo server with v1b3c0re transformation");
-        println!("LISTEN_PORTS: 9090");
+        println!("VERSION: 1.3.3.7");
+        println!("DESCRIPTION: WASI P2 TCP echo server with v1b3c0re transformation on port 1337");
         return;
     }
     
-    println!("🦄 V1B3C0R3 3CH0 53RV3R P2! <3 <3 <3");
-    println!("🚀 WASI Preview 2 Component!");
+    println!("🦄 V1B3C0RE ECH0 SERVER! <3 <3 <3");
+    println!("Hiiiiii <3 <3 <3");
     
     // Try to bind directly - IT WORKS!!!
-    match TcpListener::bind("0.0.0.0:9090") {
+    match TcpListener::bind("0.0.0.0:1337") {
         Ok(listener) => {
-            println!("✅ 8OUN8 TO POR7 9090!");
-            println!("💫 U53: nc localhost 9090");
+            println!("✅ PORT 1337!");
+            println!("💫 nc localhost 1337");
             println!("{}", "=".repeat(50));
             
             for stream in listener.incoming() {

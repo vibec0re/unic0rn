@@ -142,7 +142,6 @@ impl WasmRunner {
         let mut contact = None;
         let mut version = None;
         let mut description = None;
-        let mut listen_ports = Vec::new();
         
         for line in lines {
             if let Some((key, value)) = line.split_once(": ") {
@@ -152,13 +151,6 @@ impl WasmRunner {
                     "CONTACT" => contact = Some(value.to_string()),
                     "VERSION" => version = Some(value.to_string()),
                     "DESCRIPTION" => description = Some(value.to_string()),
-                    "LISTEN_PORTS" => {
-                        // Parse comma-separated ports
-                        listen_ports = value.split(',')
-                            .filter_map(|p| p.trim().parse::<u16>().ok())
-                            .collect();
-                        info!("📡 Parsed listen ports: {:?}", listen_ports);
-                    },
                     _ => {} // Ignore unknown fields
                 }
             }
@@ -170,7 +162,6 @@ impl WasmRunner {
             contact: contact.unwrap_or_else(|| "".to_string()),
             version: version.unwrap_or_else(|| "0.0.0".to_string()),
             description: description.unwrap_or_else(|| "No description".to_string()),
-            listen_ports,
         })
     }
     
@@ -433,31 +424,8 @@ impl WasmRunner {
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running Preview2 WASI with REAL-TIME STREAMING!!");
         
-        // Get app metadata to check for listen ports
-        let app_info = repository.get_app(uuid).await
-            .map_err(|e| anyhow::anyhow!("Failed to get app info: {}", e))?;
-        let listen_ports = app_info.metadata.listen_ports.clone();
-        
-        // Create TCP listeners for requested ports
-        let mut listeners = Vec::new();
-        for port in &listen_ports {
-            match std::net::TcpListener::bind(format!("0.0.0.0:{}", port)) {
-                Ok(listener) => {
-                    // Set non-blocking mode
-                    listener.set_nonblocking(true)?;
-                    listeners.push((*port, listener));
-                    info!("✅ Created preopened listener on port {}", port);
-                },
-                Err(e) => {
-                    error!("❌ Failed to bind port {}: {}", port, e);
-                    // Continue anyway, app will need to handle missing socket
-                }
-            }
-        }
-        
-        // For Preview2, we need to use a component model approach if the module uses component imports
-        // But for now, we'll still use Preview1 with streaming capability
-        // Real Preview2 support would require wasmtime::component::Component
+        // Note: TCP binding happens inside the WASI app itself (P2 components)
+        // No need for preopened listeners since they didn't work anyway!
         
         // Create streaming writers using AsyncStdoutStream which implements StdoutStream
         use std::pin::Pin;
@@ -519,21 +487,6 @@ impl WasmRunner {
         // Build context with streaming outputs (Preview1 style but with async streams)
         use wasmtime_wasi::{DirPerms, FilePerms};
         
-        // Build environment with socket information
-        let mut env_vars = Vec::new();
-        env_vars.push(("UCRN_STAGE".to_string(), "main".to_string()));
-        env_vars.push(("UCRN_SOCKET_COUNT".to_string(), listeners.len().to_string()));
-        
-        // Add preopened socket information via environment variables
-        // Since wasmtime_wasi doesn't have preopened_listener, we pass FDs via env
-        use std::os::unix::io::AsRawFd;
-        for (idx, (port, listener)) in listeners.iter().enumerate() {
-            let fd = listener.as_raw_fd();
-            // UCRN style environment variables! 💫
-            env_vars.push((format!("UCRN_SOCKET_FD{}", idx + 1), fd.to_string()));
-            env_vars.push((format!("UCRN_SOCKET_PORT{}", idx + 1), port.to_string()));
-            info!("🔌 Set UCRN_SOCKET_FD{} = {} for port {}", idx + 1, fd, port);
-        }
         
         // Build WASI context
         let wasi_ctx = {
@@ -544,11 +497,7 @@ impl WasmRunner {
             builder.inherit_args();
             builder.inherit_network();  // Enable network access!
             builder.allow_ip_name_lookup(true);  // Allow DNS lookups
-            
-            // Add all environment variables
-            for (key, value) in env_vars {
-                builder.env(&key, &value);
-            }
+            builder.env("UCRN_STAGE", "main");
             
             // Add storage directory if exists
             if storage_dir.exists() {
@@ -593,8 +542,6 @@ impl WasmRunner {
         
         drop(store);
         
-        // Clean up listeners
-        drop(listeners);
         info!("✅ WASI app completed with REAL-TIME STREAMING!");
         
         exec_result
