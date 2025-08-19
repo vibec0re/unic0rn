@@ -248,7 +248,6 @@ impl AppMetadata {
             created_at: now,
             updated_at: now,
             runtime: RuntimeConfig::default(),
-            listen_ports: Vec::new(),
         }
     }
 }

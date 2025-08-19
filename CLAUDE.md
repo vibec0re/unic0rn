@@ -7,15 +7,15 @@
 cargo run --bin unic0rn_server
 ```
 
-### 📦 Build WASI Library
+### 📦 Build WASI P2 Component
 ```bash
 cd unic0rn_hello
-cargo build --release --target wasm32-wasip1
+cargo build --release --target wasm32-wasip2
 ```
 
 ### 📤 Upload & Run WASI App (CLI)
 ```bash
-cargo run --bin unic0rn_cli -- upload target/wasm32-wasip1/release/unic0rn_hello.wasm
+cargo run --bin unic0rn_cli -- upload target/wasm32-wasip2/release/unic0rn_hello.wasm
 ```
 
 ### 🌐 Build & Serve WebUI
@@ -26,7 +26,7 @@ cargo run --bin unic0rn_cli -- upload target/wasm32-wasip1/release/unic0rn_hello
 
 ### 🔧 Install WASI Target (if needed)
 ```bash
-rustup target add wasm32-wasip1
+rustup target add wasm32-wasip2
 ```
 
 ## Testing Commands
@@ -48,7 +48,8 @@ cargo run --bin unic0rn_cli -- test
 
 ## Important Files
 
-- **WASI Library**: `/c0de/project/unic0rn_hello/src/lib.rs`
+- **WASI Apps**: `/c0de/project/unic0rn_hello/src/main.rs`
+- **TCP Server**: `/c0de/project/unic0rn_hello_server/src/main.rs`
 - **Server Runner**: `/c0de/project/unic0rn_server/src/runner.rs`
 - **WebSocket Handler**: `/c0de/project/unic0rn_server/src/websocket.rs`
 - **WebUI**: `/c0de/project/unic0rn_web/src/main.rs`
@@ -56,29 +57,29 @@ cargo run --bin unic0rn_cli -- test
 
 ## Key Features
 
-✅ 100% WASI-only platform (no standard WASM)
-✅ WASI libraries with custom exports (`run_app`, `get_app_about`)
-✅ Full std library support
-✅ Output capture with MemoryOutputPipe
-✅ AppBuffer for serialized data exchange
+✅ WASI Preview 2 Components (P2 only!)
+✅ Auto-detection of Module vs Component format
+✅ Real-time streaming output capture
+✅ TCP server support (port 1337!)
 ✅ Beautiful emoji-rich terminal output
 ✅ WebUI with real-time output display
 ✅ CLI with colored output
+✅ v1b3c0re text transformation
 
 ## Architecture
 
-1. **WASI Libraries** (cdylib) export custom functions while maintaining WASI I/O
-2. **AppBuffer** handles safe data exchange between host and WASI
-3. **MemoryOutputPipe** captures stdout/stderr for forwarding to clients
+1. **WASI P2 Components** run with full std library support
+2. **StreamWriter** handles real-time output streaming
+3. **Auto-detection** checks magic bytes (0x0d for components)
 4. **WebSocket** broadcasts output to all connected clients
-5. **Timing fix** ensures output arrives before completion messages
+5. **TCP binding** happens at OS level (escapes sandbox!)
 
 ## Troubleshooting
 
 ### No Output Captured
-- Rebuild WASI library: `cargo build --release --target wasm32-wasip1`
-- Ensure WASI target installed: `rustup target add wasm32-wasip1`
-- Check server logs for capture messages
+- Rebuild as P2: `cargo build --release --target wasm32-wasip2`
+- Ensure P2 target installed: `rustup target add wasm32-wasip2`
+- Check server logs for streaming messages
 
 ### WebUI Shows Old Version
 - Clear browser cache
@@ -90,4 +91,4 @@ cargo run --bin unic0rn_cli -- test
 pkill -f unic0rn_server
 ```
 
-## VIBEC0RE COMPLETE! 💫🦄
+## V1B3C0R3 C0MPL373! 💫🦄

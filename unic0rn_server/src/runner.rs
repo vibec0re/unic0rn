@@ -46,7 +46,7 @@ impl WasmRunner {
     }
     
     /// Extract manifest from WASI app by running with UCRN_STAGE=manifest
-    /// Check if WASM bytes are a Component (Preview 2) or Module (Preview 1)
+    /// Check if WASM bytes are a Component (P2) or Module (legacy format)
     fn is_component(wasm_bytes: &[u8]) -> bool {
         // Check for component model magic bytes
         // Components start with the component version header
@@ -269,7 +269,7 @@ impl WasmRunner {
                 }
             })
         } else {
-            info!("Starting WASI Preview 1 Module");
+            info!("Starting WASI Module (legacy format)");
             
             let module = Module::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
@@ -343,8 +343,8 @@ impl WasmRunner {
         info!("🚀 Running WASI module with STREAMING!");
         
         // ALWAYS use streaming for better real-time output!
-        // The run_wasi_preview2_app function works for both Preview1 and Preview2
-        Self::run_wasi_preview2_app(engine, module, storage_dir, repository, uuid, stop_rx).await
+        // This function handles both module and component formats with streaming
+        Self::run_wasi_module_streaming(engine, module, storage_dir, repository, uuid, stop_rx).await
     }
 
     pub async fn get_metrics(&self, uuid: Uuid) -> Option<ResourceStats> {
@@ -414,7 +414,8 @@ impl WasmRunner {
             .collect()
     }
     
-    async fn run_wasi_preview2_app(
+    /// Run WASI Module with real-time streaming output
+    async fn run_wasi_module_streaming(
         engine: Engine,
         module: Module,
         storage_dir: PathBuf,
@@ -422,7 +423,7 @@ impl WasmRunner {
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("🚀🚀 Running Preview2 WASI with REAL-TIME STREAMING!!");
+        info!("🚀🚀 Running WASI Module with REAL-TIME STREAMING!!");
         
         // Note: TCP binding happens inside the WASI app itself (P2 components)
         // No need for preopened listeners since they didn't work anyway!
