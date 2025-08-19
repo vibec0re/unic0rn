@@ -70,9 +70,10 @@ impl Repository {
         // Extract manifest from WASI app using UCRN_STAGE=manifest
         match self.runner.extract_manifest(&wasm).await {
             Ok(manifest) => {
-                // Use extracted manifest
-                tracing::info!("🎉 Extracted manifest: name={}, author={}, contact={}", 
-                    manifest.name, manifest.author, manifest.contact);
+                // Use extracted manifest including ports!
+                tracing::info!("🎉 Extracted manifest: name={}, author={}, contact={}, ports={:?}", 
+                    manifest.name, manifest.author, manifest.contact, manifest.listen_ports);
+                metadata.listen_ports = manifest.listen_ports.clone();
                 metadata.about = manifest.into();  // Convert AppManifest to AppAbout
             },
             Err(e) => {
@@ -151,7 +152,8 @@ impl Repository {
         if let Some(mut info) = self.apps.get_mut(&uuid) {
             // Try to extract manifest from the updated WASI app
             if let Ok(manifest) = self.runner.extract_manifest(&wasm).await {
-                tracing::info!("🎉 Updated manifest from WASI app");
+                tracing::info!("🎉 Updated manifest from WASI app with ports: {:?}", manifest.listen_ports);
+                info.metadata.listen_ports = manifest.listen_ports.clone();
                 info.metadata.about = manifest.into();
             }
             info.metadata.updated_at = Utc::now();

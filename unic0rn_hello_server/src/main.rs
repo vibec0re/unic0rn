@@ -1,6 +1,10 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Once;
+#[cfg(target_os = "wasi")]
+use std::os::wasi::io::{FromRawFd, RawFd};
+#[cfg(not(target_os = "wasi"))]
+use std::os::unix::io::{FromRawFd, RawFd};
 
 static INIT_ONCE: Once = Once::new();
 
@@ -110,57 +114,49 @@ fn main() {
         }));
     });
     
-    println!("🦄 V1B3C0R3 3CH0 53RV3R 5T4R71N9! <3 <3 <3");
-    println!("✨ L157EN1N9 0N P0R7 8080...");
+    // Check if we're in manifest stage
+    if std::env::var("UCRN_STAGE").as_deref() == Ok("manifest") {
+        // Output manifest for Unic0rn platform
+        println!("APPv1");
+        println!("NAME: v1b3c0re Echo Server");
+        println!("AUTHOR: vibec0re");
+        println!("CONTACT: vibes@c0re.net");
+        println!("VERSION: 1.0.0");
+        println!("DESCRIPTION: TCP echo server with v1b3c0re text transformation");
+        println!("LISTEN_PORTS: 9090");  // Declare the port we need!
+        return;
+    }
     
-    // Try to bind to port 8080
-    match TcpListener::bind("0.0.0.0:8080") {
-        Ok(listener) => {
-            println!("🚀 53RV3R R34DY! C0NN3C7 70 P0R7 8080!");
-            println!("💫 U53: nc localhost 8080");
-            println!("{}", "=".repeat(50));
-            
-            // Accept connections
-            for stream in listener.incoming() {
-                match stream {
-                    Ok(stream) => {
-                        // Handle each client in the same thread (WASI doesn't support threads yet)
-                        if let Err(e) = handle_client(stream) {
-                            println!("❌ Error handling client: {}", e);
-                        }
-                    }
-                    Err(e) => {
-                        println!("❌ Connection failed: {}", e);
-                    }
+    println!("🦄 V1B3C0R3 3CH0 53RV3R 5T4R71N9! <3 <3 <3");
+    
+    // Check for preopened socket from Unic0rn platform
+    if let Ok(fd_str) = std::env::var("UCRN_SOCKET_FD1") {
+        if let Ok(fd) = fd_str.parse::<RawFd>() {
+            // Use preopened socket!
+            unsafe {
+                let listener = TcpListener::from_raw_fd(fd);
+                if let Ok(port) = std::env::var("UCRN_SOCKET_PORT1") {
+                    println!("🚀 U51N9 PR30P3N3D 50CK37 0N P0R7 {}! (FD {})", port, fd);
+                } else {
+                    println!("🚀 U51N9 PR30P3N3D 50CK37! (FD {})", fd);
                 }
-            }
-        }
-        Err(e) => {
-            println!("❌ F41L3D 70 B1ND 70 P0R7 8080: {}", e);
-            println!("💡 M4K3 5UR3 P0R7 15 N07 1N U53!");
-            
-            // Try alternative ports
-            for port in [8081, 8082, 8888, 9000, 9090].iter() {
-                println!("🔄 7RY1N9 P0R7 {}...", port);
-                if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:{}", port)) {
-                    println!("✅ 5UCC355! L157EN1N9 0N P0R7 {}!", port);
-                    println!("💫 U53: nc localhost {}", port);
-                    println!("{}", "=".repeat(50));
-                    
-                    for stream in listener.incoming() {
-                        match stream {
-                            Ok(stream) => {
-                                if let Err(e) = handle_client(stream) {
-                                    println!("❌ Error handling client: {}", e);
-                                }
-                            }
-                            Err(e) => {
-                                println!("❌ Connection failed: {}", e);
+                println!("💫 U53: nc localhost {}", std::env::var("UCRN_SOCKET_PORT1").unwrap_or_else(|_| "8080".to_string()));
+                println!("{}", "=".repeat(50));
+                
+                // Accept connections
+                for stream in listener.incoming() {
+                    match stream {
+                        Ok(stream) => {
+                            if let Err(e) = handle_client(stream) {
+                                println!("❌ Error handling client: {}", e);
                             }
                         }
+                        Err(e) => {
+                            println!("❌ Connection failed: {}", e);
+                        }
                     }
-                    break;
                 }
+                return;
             }
         }
     }

@@ -31,6 +31,8 @@ pub struct AppManifest {
     pub contact: String,
     pub version: String,
     pub description: String,
+    #[serde(default)]
+    pub listen_ports: Vec<u16>,  // TCP ports the app wants to listen on
 }
 
 impl From<AppManifest> for AppAbout {
@@ -51,6 +53,8 @@ pub struct AppMetadata {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub runtime: RuntimeConfig,
+    #[serde(default)]
+    pub listen_ports: Vec<u16>,  // Ports extracted from manifest
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -248,6 +252,7 @@ impl AppMetadata {
             created_at: now,
             updated_at: now,
             runtime: RuntimeConfig::default(),
+            listen_ports: Vec::new(),
         }
     }
 }
