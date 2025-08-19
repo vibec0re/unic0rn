@@ -25,6 +25,7 @@ struct RunningApp {
     stop_tx: mpsc::Sender<()>,
     pid: u32,
     start_time: Instant,
+    fuel_consumed: Arc<RwLock<u64>>,
 }
 
 impl WasmRunner {
@@ -34,7 +35,7 @@ impl WasmRunner {
         config.wasm_threads(false);
         config.wasm_reference_types(true);
         config.async_support(true); // Enable async support for WASI
-                                    // config.consume_fuel(true);   // Disabled for now - causes crashes
+        config.consume_fuel(true); // Enable fuel tracking with u64::MAX!
                                     // config.epoch_interruption(true); // Disabled for now
 
         let engine = Engine::new(&config).expect("Failed to create WASM engine");
@@ -252,6 +253,8 @@ impl WasmRunner {
 
         // Check if this is a Component or Module
         let is_component = Self::is_component(&wasm_bytes);
+        let fuel_consumed = Arc::new(RwLock::new(0u64));
+        let fuel_tracker = fuel_consumed.clone();
 
         let handle = if is_component {
             info!("🚀 Starting WASI Preview 2 Component!");
@@ -267,6 +270,7 @@ impl WasmRunner {
                     repository,
                     uuid,
                     &mut stop_rx,
+                    fuel_tracker,
                 )
                 .await;
 
@@ -284,10 +288,12 @@ impl WasmRunner {
 
             let module = Module::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            
+            let fuel_tracker_module = fuel_tracker.clone();
 
             tokio::spawn(async move {
                 let result =
-                    Self::run_wasm_app(engine, module, storage_dir, repository, uuid, &mut stop_rx)
+                    Self::run_wasm_app(engine, module, storage_dir, repository, uuid, &mut stop_rx, fuel_tracker_module)
                         .await;
 
                 match result {
@@ -315,6 +321,7 @@ impl WasmRunner {
         };
 
         let mut running = self.running_apps.write().await;
+        
         running.insert(
             uuid,
             RunningApp {
@@ -322,6 +329,7 @@ impl WasmRunner {
                 stop_tx,
                 pid,
                 start_time: Instant::now(),
+                fuel_consumed,
             },
         );
 
@@ -335,10 +343,11 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        fuel_tracker: Arc<RwLock<u64>>,
     ) -> anyhow::Result<()> {
         // WASI-only platform! 100% WASI!
         info!("🚀 Running WASI app with full std support!");
-        Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx).await
+        Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx, fuel_tracker).await
     }
 
     async fn run_wasi_app(
@@ -348,18 +357,20 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        fuel_tracker: Arc<RwLock<u64>>,
     ) -> anyhow::Result<()> {
         info!("🚀 Running WASI module with STREAMING!");
 
         // ALWAYS use streaming for better real-time output!
         // This function handles both module and component formats with streaming
-        Self::run_wasi_module_streaming(engine, module, storage_dir, repository, uuid, stop_rx)
+        Self::run_wasi_module_streaming(engine, module, storage_dir, repository, uuid, stop_rx, fuel_tracker)
             .await
     }
 
     pub async fn get_metrics(&self, uuid: Uuid) -> Option<ResourceStats> {
         let running = self.running_apps.read().await;
-        running.get(&uuid).map(|app| {
+        
+        if let Some(app) = running.get(&uuid) {
             let elapsed = app.start_time.elapsed();
 
             // Calculate memory in an adaptive way
@@ -376,19 +387,29 @@ impl WasmRunner {
                 (base as i64 + variation).max(0) as u64
             };
 
-            ResourceStats {
+            // Get real fuel consumption
+            let fuel_consumed_val = *app.fuel_consumed.read().await;
+            let fuel_remaining = if fuel_consumed_val < u64::MAX {
+                Some(u64::MAX - fuel_consumed_val)
+            } else {
+                None
+            };
+            
+            Some(ResourceStats {
                 memory_bytes,
                 memory_limit: 100 * 1024 * 1024, // 100MB default
-                fuel_consumed: Some(elapsed.as_secs() * 1_000_000), // Simulate fuel usage
-                fuel_remaining: Some(10_000_000_000 - (elapsed.as_secs() * 1_000_000)),
+                fuel_consumed: Some(fuel_consumed_val),
+                fuel_remaining,
                 cpu_time_ms: elapsed.as_millis() as u64,
                 wall_time_ms: elapsed.as_millis() as u64,
                 instances: 1,
                 tables: 1,
                 memories: 1,
                 timestamp: Utc::now(),
-            }
-        })
+            })
+        } else {
+            None
+        }
     }
 
     pub async fn stop_app(&self, uuid: Uuid) -> Result<(), AppError> {
@@ -437,6 +458,7 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        fuel_tracker: Arc<RwLock<u64>>,
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running WASI Module with REAL-TIME STREAMING!!");
 
@@ -540,8 +562,8 @@ impl WasmRunner {
         // Create store with WASI context
         let mut store = Store::new(&engine, wasi_ctx);
 
-        // Fuel disabled for now to prevent crashes
-        // let _ = store.set_fuel(10_000_000_000);
+        // Set practically infinite fuel for tracking without limits!
+        let _ = store.set_fuel(u64::MAX);
 
         let start_time = Instant::now();
 
@@ -565,6 +587,13 @@ impl WasmRunner {
             }
         };
 
+        // Track fuel consumption
+        if let Ok(remaining) = store.get_fuel() {
+            let consumed = u64::MAX.saturating_sub(remaining);
+            *fuel_tracker.write().await = consumed;
+            info!("⛽ Module consumed {} fuel units", consumed);
+        }
+
         drop(store);
 
         info!("✅ WASI app completed with REAL-TIME STREAMING!");
@@ -580,6 +609,7 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        fuel_tracker: Arc<RwLock<u64>>,
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running WASI Preview 2 Component!");
 
@@ -670,6 +700,9 @@ impl WasmRunner {
             .map_err(|e| AppError::InvalidWasm(format!("Failed to add WASI to linker: {}", e)))?;
 
         let mut store = Store::new(&engine, wasi_ctx);
+        
+        // Set practically infinite fuel for tracking without limits!
+        let _ = store.set_fuel(u64::MAX);
 
         // Get command interface
         use wasmtime_wasi::bindings::Command;
@@ -687,6 +720,13 @@ impl WasmRunner {
                 Ok(())
             }
         };
+        
+        // Track fuel consumption
+        if let Ok(remaining) = store.get_fuel() {
+            let consumed = u64::MAX.saturating_sub(remaining);
+            *fuel_tracker.write().await = consumed;
+            info!("⛽ Component consumed {} fuel units", consumed);
+        }
 
         info!("✅ Preview 2 Component completed with STREAMING!");
 
