@@ -877,9 +877,6 @@ impl App {
                             let app_runtime = self.app_metrics.get(&uuid)
                                 .map(|m| m.wall_time_ms / 1000)
                                 .unwrap_or(0);
-                            let app_fuel = self.app_metrics.get(&uuid)
-                                .and_then(|m| m.fuel_consumed)
-                                .unwrap_or(0);
                             let app_files = self.app_files.get(&uuid)
                                 .map(|f| f.len())
                                 .unwrap_or(0);
@@ -917,15 +914,6 @@ impl App {
                                                 </div>
                                                 <div>
                                                     {format!("RUNTIME: {}", runtime_str)}
-                                                </div>
-                                                <div>
-                                                    {format!("FUEL CONSUMED: {}", 
-                                                        if app_fuel > 0 {
-                                                            format!("{}", app_fuel)
-                                                        } else {
-                                                            "N/A".to_string()
-                                                        }
-                                                    )}
                                                 </div>
                                             </>
                                         }
