@@ -482,17 +482,18 @@ impl Component for App {
                                             brightGreen: '#33FF00',
                                             brightCyan: '#00FFFF',
                                         }},
-                                        fontFamily: '"JetBrains Mono", "Fira Code", "Space Mono", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", monospace',
-                                        fontSize: 14,
-                                        fontWeight: '600',
-                                        fontWeightBold: '800',
-                                        letterSpacing: 2,
+                                        fontFamily: '"Anonymous Pro", "Overpass Mono", "IBM Plex Mono", "Roboto Mono", "Courier Prime", "Noto Color Emoji", "Apple Color Emoji", monospace',
+                                        fontSize: 15,
+                                        fontWeight: '700',
+                                        fontWeightBold: '900',
+                                        letterSpacing: 0,
                                         lineHeight: 1.2,
                                         cursorBlink: true,
                                         cursorStyle: 'block',
                                         convertEol: true,  // Convert \\n to \\r\\n
                                         allowProposedApi: true,  // Enable proposed APIs
                                         unicode11: true,  // Full Unicode 11 support
+                                        fontVariantLigatures: 'none',  // NO LIGATURES!!!
                                     }});
                                     
                                     // Open terminal in element

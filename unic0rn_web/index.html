@@ -9,7 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
     <link data-trunk rel="rust" />
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Fira+Code:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&family=Courier+Prime:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Overpass+Mono:wght@400;600;700&family=Anonymous+Pro:wght@400;700&display=swap');
         
         :root {
             --cyber-pink: #FF007F;
@@ -25,9 +25,9 @@
         }
         
         * {
-            font-family: 'JetBrains Mono', 'Fira Code', 'Space Mono', monospace !important;
-            font-weight: 500;
-            letter-spacing: 0.08em;
+            font-family: 'Anonymous Pro', 'Overpass Mono', 'IBM Plex Mono', monospace !important;
+            font-weight: 600;
+            letter-spacing: 0.05em;
             box-sizing: border-box;
         }
         
@@ -348,10 +348,13 @@
             animation: chromatic 15s ease-in-out infinite;
         }
         
-        /* Stylized terminal text */
+        /* Stylized terminal text - NERDCORE NO LIGATURES */
         .xterm {
-            text-rendering: optimizeLegibility;
+            text-rendering: optimizeSpeed !important;
             font-variant-numeric: tabular-nums;
+            font-variant-ligatures: none !important;
+            -webkit-font-variant-ligatures: none !important;
+            font-feature-settings: "liga" 0, "clig" 0, "dlig" 0, "hlig" 0 !important;
         }
         
         /* Extra glow for bright colors */
