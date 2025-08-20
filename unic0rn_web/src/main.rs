@@ -32,6 +32,11 @@ pub enum Msg {
     DeleteStorageFile(Uuid, String),
     CloseFileViewer,
     ClearError,
+    // TTY operations
+    AttachTTY(Uuid),
+    DetachTTY(Uuid),
+    TTYInput(Uuid, Vec<u8>),
+    TTYOutputReceived(Uuid, Vec<u8>),
 }
 
 pub struct App {
@@ -47,6 +52,9 @@ pub struct App {
     viewing_file: Option<(Uuid, String, String)>, // (app_uuid, filename, content)
     selected_app: Option<Uuid>,
     app_metrics: std::collections::HashMap<Uuid, unic0rn_data::ResourceStats>,
+    // TTY state
+    tty_attached: Option<Uuid>,
+    terminal_ref: NodeRef,
 }
 
 impl Component for App {
@@ -86,6 +94,8 @@ impl Component for App {
             viewing_file: None,
             selected_app,
             app_metrics: std::collections::HashMap::new(),
+            tty_attached: None,
+            terminal_ref: NodeRef::default(),
         }
     }
 
@@ -279,6 +289,25 @@ impl Component for App {
                     ServerMessage::ResourceMetrics { uuid, metrics } => {
                         self.app_metrics.insert(uuid, metrics);
                     }
+                    // TTY messages
+                    ServerMessage::TTYAttached { uuid } => {
+                        web_sys::console::log_1(&format!("🔌 TTY attached to {}", uuid).into());
+                        self.tty_attached = Some(uuid);
+                    }
+                    ServerMessage::TTYDetached { uuid } => {
+                        web_sys::console::log_1(&format!("🔌 TTY detached from {}", uuid).into());
+                        if self.tty_attached == Some(uuid) {
+                            self.tty_attached = None;
+                        }
+                    }
+                    ServerMessage::TTYOutput { uuid, data } => {
+                        if self.tty_attached == Some(uuid) {
+                            ctx.link().send_message(Msg::TTYOutputReceived(uuid, data));
+                        }
+                    }
+                    ServerMessage::TTYError { uuid, message } => {
+                        web_sys::console::error_1(&format!("TTY Error for {}: {}", uuid, message).into());
+                    }
                     _ => {}
                 }
                 true
@@ -337,6 +366,47 @@ impl Component for App {
 
             Msg::ClearError => {
                 self.error_message = None;
+                true
+            }
+
+            // TTY operations
+            Msg::AttachTTY(uuid) => {
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::AttachTTY { uuid };
+                    if let Ok(data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&data);
+                        web_sys::console::log_1(&format!("🔌 Attaching TTY to {}", uuid).into());
+                    }
+                }
+                false
+            }
+
+            Msg::DetachTTY(uuid) => {
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::DetachTTY { uuid };
+                    if let Ok(data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&data);
+                        web_sys::console::log_1(&format!("🔌 Detaching TTY from {}", uuid).into());
+                    }
+                }
+                self.tty_attached = None;
+                false
+            }
+
+            Msg::TTYInput(uuid, data) => {
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::TTYInput { uuid, data };
+                    if let Ok(cbor_data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&cbor_data);
+                    }
+                }
+                false
+            }
+
+            Msg::TTYOutputReceived(uuid, data) => {
+                // Handle TTY output - will be connected to xterm.js
+                web_sys::console::log_1(&format!("🔌 TTY output for {}: {} bytes", uuid, data.len()).into());
+                // TODO: Write to xterm.js terminal
                 true
             }
             
@@ -662,6 +732,45 @@ impl Component for App {
 }
 
 impl App {
+    fn render_tty_terminal(&self, ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        let is_attached = self.tty_attached == Some(*uuid);
+        let uuid_detach = uuid.clone();
+        
+        html! {
+            <div class="terminal-container" style="height: 400px; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
+                {if is_attached {
+                    html! {
+                        <>
+                            <div style="position: absolute; top: 0; right: 0; z-index: 10; padding: 8px;">
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::DetachTTY(uuid_detach))}
+                                    class="cyber-btn danger"
+                                    style="text-align: left; padding: 0.25rem 0.5rem;"
+                                >
+                                    {"[×] DETACH"}
+                                </button>
+                            </div>
+                            <div 
+                                ref={self.terminal_ref.clone()}
+                                id={format!("xterm-{}", uuid)}
+                                style="height: 100%; width: 100%;"
+                            />
+                        </>
+                    }
+                } else {
+                    html! {
+                        <div class="flex items-center justify-center h-full">
+                            <div class="text-center">
+                                <div class="text-gray-500 mb-4">{"Terminal not attached"}</div>
+                                <div class="text-gray-600 text-sm">{"Click [>_] TTY to attach terminal"}</div>
+                            </div>
+                        </div>
+                    }
+                }}
+            </div>
+        }
+    }
+
     fn render_app_item(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
         let uuid = app.metadata.uuid;
         let is_running = matches!(app.status, AppStatus::Running { .. });
@@ -789,6 +898,14 @@ impl App {
                                     style="text-align: left; padding-left: 1rem;"
                                 >
                                     {"[▶] RUN"}
+                                </button>
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::AttachTTY(uuid))}
+                                    class="cyber-btn"
+                                    style="text-align: left; padding-left: 1rem; color: var(--matrix-green);"
+                                    disabled={!is_running}
+                                >
+                                    {"[>_] TTY"}
                                 </button>
                                 <label
                                     class="cyber-btn"
