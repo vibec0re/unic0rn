@@ -186,23 +186,19 @@ impl Component for App {
                         output_type: _,
                         data,
                     } => {
-                        // Write output directly to xterm.js terminal
-                        if let Ok(text) = String::from_utf8(data.clone()) {
-                            let escaped_text = text
-                                .replace("\\", "\\\\")
-                                .replace("'", "\\'")
-                                .replace("\n", "\\n")
-                                .replace("\r", "\\r");
-                            
-                            let write_script = format!(r#"
-                                if (window.terminals && window.terminals['{}']) {{
-                                    const term = window.terminals['{}'];
-                                    term.write('{}');
-                                }}
-                            "#, uuid, uuid, escaped_text);
-                            
-                            let _ = eval(&write_script);
-                        }
+                        // Write output directly to xterm.js terminal  
+                        // Use base64 to preserve all bytes including newlines
+                        let encoded = base64::encode(&data);
+                        let write_script = format!(r#"
+                            if (window.terminals && window.terminals['{}']) {{
+                                const term = window.terminals['{}'];
+                                // Decode base64 and write raw bytes
+                                const binaryString = atob('{}');
+                                term.write(binaryString);
+                            }}
+                        "#, uuid, uuid, encoded);
+                        
+                        let _ = eval(&write_script);
                     }
                     ServerMessage::AppAdded { uuid } => {
                         ctx.link().send_message(Msg::RefreshApps);
@@ -383,9 +379,15 @@ impl Component for App {
                                     window.terminals = {{}};
                                 }}
                                 
+                                // Clean up any existing terminal for this app
+                                if (window.terminals['{}']) {{
+                                    window.terminals['{}'].dispose();
+                                    delete window.terminals['{}'];
+                                }}
+                                
                                 const termElement = document.getElementById('{}');
                                 if (termElement && window.Terminal) {{
-                                    // Create terminal instance
+                                    // Create fresh terminal instance
                                     const term = new Terminal({{
                                         theme: {{
                                             background: '#0A0A0A',
@@ -398,6 +400,7 @@ impl Component for App {
                                         fontSize: 14,
                                         cursorBlink: true,
                                         cursorStyle: 'block',
+                                        convertEol: true,  // Convert \\n to \\r\\n
                                     }});
                                     
                                     // Open terminal in element
@@ -425,7 +428,7 @@ impl Component for App {
                                     
                                     console.log('✅ Terminal initialized for {}');
                                 }}
-                            "#, terminal_id, uuid, uuid_for_input, uuid);
+                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid);
                             
                             let _ = eval(&init_script);
                             
@@ -487,23 +490,18 @@ impl Component for App {
             }
 
             Msg::TTYOutputReceived(uuid, data) => {
-                // Write output to xterm.js terminal
-                if let Ok(text) = String::from_utf8(data.clone()) {
-                    let escaped_text = text
-                        .replace("\\", "\\\\")
-                        .replace("'", "\\'")
-                        .replace("\n", "\\n")
-                        .replace("\r", "\\r");
-                    
-                    let write_script = format!(r#"
-                        if (window.terminals && window.terminals['{}']) {{
-                            const term = window.terminals['{}'];
-                            term.write('{}');
-                        }}
-                    "#, uuid, uuid, escaped_text);
-                    
-                    let _ = eval(&write_script);
-                }
+                // Write output to xterm.js terminal using base64 to preserve bytes
+                let encoded = base64::encode(&data);
+                let write_script = format!(r#"
+                    if (window.terminals && window.terminals['{}']) {{
+                        const term = window.terminals['{}'];
+                        // Decode base64 and write raw bytes
+                        const binaryString = atob('{}');
+                        term.write(binaryString);
+                    }}
+                "#, uuid, uuid, encoded);
+                
+                let _ = eval(&write_script);
                 false
             }
             
