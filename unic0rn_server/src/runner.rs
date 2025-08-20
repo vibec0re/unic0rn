@@ -247,7 +247,7 @@ impl WasmRunner {
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime", 
-            DirPerms::READ, FilePerms::READ)
+            DirPerms::READ | DirPerms::EXECUTE, FilePerms::READ | FilePerms::EXECUTE)
             .map_err(|e| AppError::Internal(format!("Failed to mount runtime: {}", e)))?;
         wasi_builder.preopened_dir(temp_path, "/storage",
             DirPerms::READ, FilePerms::READ)
@@ -920,13 +920,16 @@ impl WasmRunner {
         }
         wasi_builder.stdout(stdout_stream);
         wasi_builder.stderr(stderr_stream);
-        wasi_builder.env("UCRN_STAGE", "main");
+        
+        // Set Python env vars BEFORE inherit_env to ensure they take precedence
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
+        wasi_builder.env("PYTHONDONTWRITEBYTECODE", "1");  // Don't try to write .pyc files in WASI
+        wasi_builder.env("UCRN_STAGE", "main");
         
-        // Mount Python runtime directory (read-only)
+        // Mount Python runtime directory with execute permissions for module loading
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime",
-            DirPerms::READ, FilePerms::READ)?;
+            DirPerms::READ | DirPerms::EXECUTE, FilePerms::READ | FilePerms::EXECUTE)?;
         
         // Mount app storage directory (read-write)
         if storage_dir.exists() {
@@ -937,7 +940,7 @@ impl WasmRunner {
         
         // Set Python command line args
         wasi_builder.arg("python");
-        wasi_builder.arg("-S");  // Skip site module to avoid startup issues
+        // Removed -S flag to allow site module which sets up imports properly
         wasi_builder.arg("/runtime/base.py");
         wasi_builder.arg(&script_name);
         
