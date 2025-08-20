@@ -691,16 +691,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
 
-                // If we have a TTY pipe, also send output there for history
+                // If we have a TTY pipe, send output there for history and display
                 if let Some(ref pipe) = self.tty_pipe {
                     pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        debug!("🌊 STREAMING {} bytes in real-time!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
                 }
-
-                // Write directly to repository for persistence!
-                tokio::spawn(async move {
-                    debug!("🌊 STREAMING {} bytes in real-time!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
 
                 Poll::Ready(Ok(buf.len()))
             }
@@ -854,15 +855,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
                 
-                // If we have a TTY pipe, also send output there for history
+                // If we have a TTY pipe, send output there for history and display
                 if let Some(ref pipe) = self.tty_pipe {
                     pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        debug!("🐍 STREAMING {} bytes from Python!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
                 }
-                
-                tokio::spawn(async move {
-                    debug!("🐍 STREAMING {} bytes from Python!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
                 
                 Poll::Ready(Ok(buf.len()))
             }
@@ -1014,16 +1017,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
 
-                // If we have a TTY pipe, also send output there for history
+                // If we have a TTY pipe, send output there for history and display
                 if let Some(ref pipe) = self.tty_pipe {
                     pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
                 }
-
-                // Write directly to repository for real-time streaming!
-                tokio::spawn(async move {
-                    info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
 
                 Poll::Ready(Ok(buf.len()))
             }
