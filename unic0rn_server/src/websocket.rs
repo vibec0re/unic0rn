@@ -123,11 +123,13 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         let tx = tx.clone();
         async move {
             while let Some((uuid, data)) = tty_output_rx.recv().await {
-                tracing::debug!("🔌 TTY output for app {}: {} bytes", uuid, data.len());
-                let _ = tx
-                    .send(ServerMessage::TTYOutput { uuid, data })
-                    .await;
+                tracing::info!("🔌 TTY output for app {}: {} bytes", uuid, data.len());
+                match tx.send(ServerMessage::TTYOutput { uuid, data }).await {
+                    Ok(()) => tracing::debug!("✅ Sent TTY output to WebSocket"),
+                    Err(e) => tracing::error!("❌ Failed to send TTY output: {:?}", e),
+                }
             }
+            tracing::warn!("⚠️ TTY output task ending");
         }
     });
 

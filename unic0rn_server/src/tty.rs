@@ -178,8 +178,13 @@ impl InteractivePipe {
     pub fn replay_to(&self, sender: &mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
         let history = self.output_history.lock().unwrap();
         if !history.is_empty() {
-            let _ = sender.send((self.app_uuid, history.clone()));
-            tracing::info!("📼 Replayed {} bytes of TTY history for app {}", history.len(), self.app_uuid);
+            tracing::info!("📼 Replaying {} bytes of TTY history for app {}", history.len(), self.app_uuid);
+            match sender.send((self.app_uuid, history.clone())) {
+                Ok(()) => tracing::info!("✅ Successfully sent TTY history replay"),
+                Err(e) => tracing::error!("❌ Failed to send TTY history: {:?}", e),
+            }
+        } else {
+            tracing::warn!("⚠️ No TTY history to replay for app {}", self.app_uuid);
         }
     }
     
