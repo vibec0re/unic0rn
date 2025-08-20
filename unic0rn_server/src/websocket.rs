@@ -372,9 +372,13 @@ async fn handle_client_message(
                             if is_interactive && !tty_subscriptions.contains(&uuid) {
                                 tracing::info!("🔌 Auto-attaching TTY for interactive Python app {} on start", uuid);
                                 tty_subscriptions.insert(uuid);
-                                if let Ok(output) = state.runner.attach_tty(uuid, tty_output_tx.clone()).await {
-                                    if !output.is_empty() {
-                                        let _ = tx.send(ServerMessage::TTYOutput { uuid, data: output }).await;
+                                
+                                // Check if TTY already exists and update output channel
+                                if state.runner.has_tty(uuid).await {
+                                    if let Err(e) = state.runner.update_tty_output(uuid, tty_output_tx.clone()).await {
+                                        tracing::warn!("⚠️ Failed to update TTY output channel: {}", e);
+                                    } else {
+                                        let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
                                     }
                                 }
                             }
