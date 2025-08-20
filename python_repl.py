@@ -29,7 +29,10 @@ def main():
     except ImportError:
         print("ℹ️ Tab completion not available (readline missing)")
     
-    # Simple REPL loop - use actual globals() to ensure imports work
+    # Use the actual global namespace - this is the simplest approach that works
+    g = globals()
+    
+    # Simple REPL loop
     while True:
         try:
             # Show prompt
@@ -42,23 +45,24 @@ def main():
             # Handle special tab case for showing variables
             if line.strip() == '\t' or line.strip().endswith('\t'):
                 # Show available variables when just tab is pressed
-                g = globals()
-                vars_to_show = [k for k in g.keys() if not k.startswith('__') and not k.startswith('main')]
+                # Filter out function names and private vars
+                vars_to_show = [k for k in g.keys() if not k.startswith('__') and k not in ['main', 'unic0rn', 'sys', 'builtins']]
                 if vars_to_show:
                     print("Available variables:", ', '.join(vars_to_show))
                 else:
                     print("No variables defined yet")
                 continue
-                
-            # Try to evaluate as expression first
+            
+            # Execute in the actual global namespace
             try:
-                result = eval(line, globals(), globals())
+                # Try as expression first
+                result = eval(line, g)
                 if result is not None:
                     print(result)
             except:
-                # If eval fails, try exec for statements
+                # Try as statement
                 try:
-                    exec(line, globals(), globals())
+                    exec(line, g)
                 except Exception as e:
                     print(f"Error: {e}")
                     
