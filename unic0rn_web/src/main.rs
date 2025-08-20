@@ -189,19 +189,23 @@ impl Component for App {
                         output_type: _,
                         data,
                     } => {
-                        // Write output directly to xterm.js terminal  
-                        // Use base64 to preserve all bytes including newlines
-                        let encoded = base64::encode(&data);
-                        let write_script = format!(r#"
-                            if (window.terminals && window.terminals['{}']) {{
-                                const term = window.terminals['{}'];
-                                // Decode base64 and write raw bytes
-                                const binaryString = atob('{}');
-                                term.write(binaryString);
-                            }}
-                        "#, uuid, uuid, encoded);
-                        
-                        let _ = eval(&write_script);
+                        // IGNORE StdioOutput when TTY is attached - TTY handles all output
+                        if !self.tty_attached.contains(&uuid) {
+                            // Only handle StdioOutput for non-TTY apps
+                            // Write output directly to xterm.js terminal  
+                            // Use base64 to preserve all bytes including newlines
+                            let encoded = base64::encode(&data);
+                            let write_script = format!(r#"
+                                if (window.terminals && window.terminals['{}']) {{
+                                    const term = window.terminals['{}'];
+                                    // Decode base64 and write raw bytes
+                                    const binaryString = atob('{}');
+                                    term.write(binaryString);
+                                }}
+                            "#, uuid, uuid, encoded);
+                            
+                            let _ = eval(&write_script);
+                        }
                     }
                     ServerMessage::AppAdded { uuid } => {
                         ctx.link().send_message(Msg::RefreshApps);
@@ -274,11 +278,8 @@ impl Component for App {
                         // If this is the selected app, initialize the terminal
                         if self.selected_app == Some(uuid) {
                             web_sys::console::log_1(&format!("🖥️ Initializing terminal for auto-attached TTY {}", uuid).into());
-                            // Trigger terminal initialization after a short delay for DOM
-                            let link = ctx.link().clone();
-                            gloo::timers::callback::Timeout::new(200, move || {
-                                link.send_message(Msg::InitTerminal(uuid));
-                            }).forget();
+                            // Trigger terminal initialization immediately
+                            ctx.link().send_message(Msg::InitTerminal(uuid));
                         }
                     }
                     ServerMessage::TTYDetached { uuid } => {
@@ -357,13 +358,8 @@ impl Component for App {
                     }
                 }
                 
-                // Initialize terminal for selected app
-                gloo::timers::callback::Timeout::new(100, {
-                    let link = ctx.link().clone();
-                    move || {
-                        link.send_message(Msg::AttachTTY(uuid));
-                    }
-                }).forget();
+                // Initialize terminal for selected app immediately
+                ctx.link().send_message(Msg::AttachTTY(uuid));
                 
                 true
             }
@@ -391,12 +387,7 @@ impl Component for App {
                     .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
                 
                 // Initialize terminal immediately after starting
-                gloo::timers::callback::Timeout::new(100, {
-                    let link = ctx.link().clone();
-                    move || {
-                        link.send_message(Msg::AttachTTY(uuid));
-                    }
-                }).forget();
+                ctx.link().send_message(Msg::AttachTTY(uuid));
                 
                 true
             }

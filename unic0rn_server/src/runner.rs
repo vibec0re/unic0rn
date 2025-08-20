@@ -1159,18 +1159,12 @@ impl WasmRunner {
                 // Update the output sender in the pipe
                 pipe.update_output_sender(output_tx.clone());
                 
-                // Delay the replay to ensure terminal is ready on client side
-                let pipe_clone = pipe.clone();
-                let output_tx_clone = output_tx.clone();
+                // Replay terminal history immediately
                 let history_size = pipe.get_output_history().len();
-                tokio::spawn(async move {
-                    // Wait longer for terminal to be fully ready (especially after browser reload)
-                    tracing::info!("⏳ Scheduling TTY history replay ({} bytes) in 500ms...", history_size);
-                    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-                    
-                    // Replay terminal history to the new connection
-                    pipe_clone.replay_to(&output_tx_clone);
-                });
+                if history_size > 0 {
+                    tracing::info!("📼 Replaying {} bytes of TTY history immediately", history_size);
+                    pipe.replay_to(&output_tx);
+                }
                 
                 tracing::info!("✅ Updated TTY output channel for app {} (history replay scheduled)", uuid);
                 Ok(())
