@@ -207,13 +207,9 @@ async fn handle_client_message(
                     // NOTE: We auto-attach for ALL running interactive apps to maintain their connections
                     // The UI will only initialize terminal for the selected one
                     if app.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
-                        let is_interactive = app.metadata.script_name
-                            .as_ref()
-                            .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
-                            .unwrap_or(false);
-                        
-                        if is_interactive && state.runner.has_tty(app.metadata.uuid).await {
-                            tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on reload", app.metadata.uuid);
+                        // ALL Python apps get TTY now (they might use input())
+                        if state.runner.has_tty(app.metadata.uuid).await {
+                            tracing::info!("🔌 Auto re-attaching TTY for Python app {} on reload (ALL get TTY!)", app.metadata.uuid);
                             tty_subscriptions.insert(app.metadata.uuid);
                             
                             // Update the TTY output channel to this new WebSocket's channel
@@ -290,14 +286,9 @@ async fn handle_client_message(
             // Start based on runtime type
             let start_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
-                    // Auto-attach TTY for interactive Python apps (like REPL)
-                    let is_interactive = app_info.metadata.script_name
-                        .as_ref()
-                        .map(|name| name.contains("repl") || name.contains("interactive"))
-                        .unwrap_or(false);
-                    
-                    if is_interactive && !tty_subscriptions.contains(&uuid) {
-                        tracing::info!("🔌 Auto-attaching TTY for interactive Python app {}", uuid);
+                    // Auto-attach TTY for ALL Python apps (they might use input())
+                    if !tty_subscriptions.contains(&uuid) {
+                        tracing::info!("🔌 Auto-attaching TTY for Python app {} (ALL Python apps get TTY now!)", uuid);
                         tty_subscriptions.insert(uuid);
                         let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
                     }
@@ -361,16 +352,12 @@ async fn handle_client_message(
                     );
                     let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
                     
-                    // Auto-attach TTY for interactive Python apps when they start
+                    // Auto-attach TTY for ALL Python apps when they start
                     if let Ok(app_info) = state.repository.get_app(uuid).await {
                         if app_info.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
-                            let is_interactive = app_info.metadata.script_name
-                                .as_ref()
-                                .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
-                                .unwrap_or(false);
-                            
-                            if is_interactive && !tty_subscriptions.contains(&uuid) {
-                                tracing::info!("🔌 Auto-attaching TTY for interactive Python app {} on start", uuid);
+                            // ALL Python apps get TTY (they might use input())
+                            if !tty_subscriptions.contains(&uuid) {
+                                tracing::info!("🔌 Auto-attaching TTY for Python app {} on start (ALL get TTY!)", uuid);
                                 tty_subscriptions.insert(uuid);
                                 
                                 // Check if TTY already exists and update output channel
@@ -485,15 +472,11 @@ async fn handle_client_message(
                         .await
                         .insert(uuid, app_info.output_history.len());
 
-                    // Auto re-attach TTY for interactive Python apps
+                    // Auto re-attach TTY for ALL Python apps
                     if app_info.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
-                        let is_interactive = app_info.metadata.script_name
-                            .as_ref()
-                            .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
-                            .unwrap_or(false);
-                        
-                        if is_interactive && state.runner.has_tty(uuid).await {
-                            tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on subscribe", uuid);
+                        // ALL Python apps get TTY (they might use input())
+                        if state.runner.has_tty(uuid).await {
+                            tracing::info!("🔌 Auto re-attaching TTY for Python app {} on subscribe (ALL get TTY!)", uuid);
                             tty_subscriptions.insert(uuid);
                             
                             // Update the TTY output channel to this new WebSocket's channel
@@ -628,14 +611,9 @@ async fn handle_client_message(
             // Restart based on runtime type
             let restart_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
-                    // Auto-attach TTY for interactive Python apps (like REPL)
-                    let is_interactive = app_info.metadata.script_name
-                        .as_ref()
-                        .map(|name| name.contains("repl") || name.contains("interactive"))
-                        .unwrap_or(false);
-                    
-                    if is_interactive && !tty_subscriptions.contains(&uuid) {
-                        tracing::info!("🔌 Auto-attaching TTY for interactive Python app {}", uuid);
+                    // Auto-attach TTY for ALL Python apps (they might use input())
+                    if !tty_subscriptions.contains(&uuid) {
+                        tracing::info!("🔌 Auto-attaching TTY for Python app {} (ALL Python apps get TTY now!)", uuid);
                         tty_subscriptions.insert(uuid);
                         let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
                     }
