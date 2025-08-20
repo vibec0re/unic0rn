@@ -694,10 +694,22 @@ async fn handle_client_message(
 
         // TTY operations
         ClientMessage::AttachTTY { uuid } => {
-            tracing::info!("🔌 Attaching TTY to app {}", uuid);
-            tty_subscriptions.insert(uuid);
+            tracing::info!("🔌 Attaching TTY to app {} (client #{})", uuid, tty_subscriptions.len() + 1);
             
-            let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+            // Check if app is running and has TTY support
+            let has_tty = state.runner.has_tty(uuid).await;
+            
+            if has_tty {
+                tty_subscriptions.insert(uuid);
+                let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+                tracing::info!("✅ TTY successfully attached for app {}", uuid);
+            } else {
+                tracing::warn!("⚠️ App {} doesn't have TTY support or not running", uuid);
+                let _ = tx.send(ServerMessage::TTYError { 
+                    uuid, 
+                    message: "App not running with TTY support".to_string() 
+                }).await;
+            }
         }
 
         ClientMessage::DetachTTY { uuid } => {

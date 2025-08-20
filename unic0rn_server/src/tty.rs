@@ -68,6 +68,19 @@ impl InteractivePipe {
                     tracing::info!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
                 }
             }
+            // Handle Tab - pass through immediately for Python indentation
+            else if byte == b'\t' {
+                // Tab is important for Python REPL indentation - send it immediately
+                let mut input_buf = self.input_buffer.lock().unwrap();
+                input_buf.push_back(b'\t');
+                
+                // Echo tab to UI (usually moves cursor 4-8 spaces)
+                let _ = self.output_sender.send((self.app_uuid, vec![b'\t']));
+                
+                // Wake readers immediately for tab
+                self.input_notify.notify_one();
+                tracing::info!("↹ Tab sent directly to Python for indentation");
+            }
             // Handle Enter/Return (CR or LF)
             else if byte == 13 || byte == 10 {
                 let mut line_buf = self.line_buffer.lock().unwrap();
