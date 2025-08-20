@@ -3,8 +3,11 @@ use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, Notify};
 use uuid::Uuid;
-// Will implement WASI stream traits later
-// use wasmtime_wasi::{StdinStream, StdoutStream, HostInputStream, HostOutputStream, StreamError};
+use wasmtime_wasi::{AsyncStdinStream};
+use wasmtime_wasi::pipe::AsyncReadStream;
+use tokio::io::{AsyncRead, ReadBuf};
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 /// Bidirectional pipe for interactive TTY communication with WASI apps
 #[derive(Clone)]
@@ -46,13 +49,21 @@ impl InteractivePipe {
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Pipe closed"));
         }
         
+        // Convert \r to \n for Python
+        let converted_data: Vec<u8> = data.iter().map(|&b| {
+            if b == 13 { 10 } else { b }  // Convert CR (13) to LF (10)
+        }).collect();
+        
         {
             let mut buffer = self.input_buffer.lock().unwrap();
-            buffer.extend(data);
+            buffer.extend(&converted_data);
+            tracing::info!("🔌 Added {} bytes to TTY input buffer: {:?} (as string: {:?}), total: {} bytes", 
+                converted_data.len(), converted_data, String::from_utf8_lossy(&converted_data), buffer.len());
         }
         
         // Wake any waiting readers
         self.input_notify.notify_one();
+        tracing::info!("🔔 Notified waiting readers");
         Ok(())
     }
     
@@ -78,15 +89,20 @@ impl Read for InteractivePipe {
         if input.is_empty() {
             // No data available - would block in real scenario
             // For now, return WouldBlock to indicate no data
+            tracing::debug!("🔌 InteractivePipe::read - no data, returning WouldBlock");
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "No input available"));
         }
         
         let bytes_to_read = std::cmp::min(buf.len(), input.len());
+        let mut read_data = Vec::new();
         for i in 0..bytes_to_read {
-            buf[i] = input.pop_front().unwrap();
+            let byte = input.pop_front().unwrap();
+            buf[i] = byte;
+            read_data.push(byte);
         }
         
-        tracing::debug!("🔌 TTY read {} bytes from stdin buffer", bytes_to_read);
+        tracing::info!("🔌 InteractivePipe::read {} bytes: {:?} (as string: {:?}), {} remaining", 
+            bytes_to_read, read_data, String::from_utf8_lossy(&read_data), input.len());
         Ok(bytes_to_read)
     }
 }
@@ -148,4 +164,84 @@ impl AsyncInteractivePipe {
     pub fn inner_mut(&mut self) -> &mut InteractivePipe {
         &mut self.inner
     }
+}
+
+/// AsyncRead wrapper for InteractivePipe
+pub struct AsyncInteractivePipeReader {
+    pipe: InteractivePipe,
+    waker: Arc<Mutex<Option<std::task::Waker>>>,
+}
+
+impl AsyncInteractivePipeReader {
+    pub fn new(pipe: InteractivePipe) -> Self {
+        // Set up a task to wake when input arrives
+        let waker: Arc<Mutex<Option<std::task::Waker>>> = Arc::new(Mutex::new(None));
+        let waker_clone = waker.clone();
+        let notify = pipe.input_notify.clone();
+        
+        // Spawn a task that wakes the reader when data arrives
+        tokio::spawn(async move {
+            loop {
+                notify.notified().await;
+                tracing::info!("🔔 Waker task notified!");
+                if let Some(w) = waker_clone.lock().unwrap().take() {
+                    tracing::info!("🎯 Waking AsyncRead task!");
+                    w.wake();
+                } else {
+                    tracing::warn!("⚠️ No waker stored to wake!");
+                }
+            }
+        });
+        
+        Self { pipe, waker }
+    }
+}
+
+impl AsyncRead for AsyncInteractivePipeReader {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        // Check if pipe is closed first
+        if self.pipe.is_closed() {
+            // Only return EOF if pipe is actually closed
+            return Poll::Ready(Ok(()));
+        }
+        
+        // Try to read from the pipe
+        let mut temp_buf = vec![0u8; buf.remaining()];
+        match self.pipe.read(&mut temp_buf) {
+            Ok(n) if n > 0 => {
+                buf.put_slice(&temp_buf[..n]);
+                tracing::info!("🔌 AsyncRead got {} bytes from TTY pipe, passing to Python", n);
+                Poll::Ready(Ok(()))
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                // No data available, store waker and return pending
+                *self.waker.lock().unwrap() = Some(cx.waker().clone());
+                tracing::info!("💤 AsyncRead blocked, stored waker, returning Pending");
+                Poll::Pending
+            }
+            Ok(0) => {
+                // Should not happen with our pipe implementation
+                // Store waker and return pending
+                *self.waker.lock().unwrap() = Some(cx.waker().clone());
+                Poll::Pending
+            }
+            Ok(_) => {
+                // Unexpected
+                *self.waker.lock().unwrap() = Some(cx.waker().clone());
+                Poll::Pending
+            }
+            Err(e) => Poll::Ready(Err(e)),
+        }
+    }
+}
+
+/// Create a WASI stdin stream from InteractivePipe
+pub fn create_tty_stdin(pipe: InteractivePipe) -> AsyncStdinStream {
+    let reader = AsyncInteractivePipeReader::new(pipe);
+    let stream = AsyncReadStream::new(reader);
+    AsyncStdinStream::new(stream)
 }

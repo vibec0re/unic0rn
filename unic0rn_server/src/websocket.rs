@@ -263,6 +263,13 @@ async fn handle_client_message(
             let start_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
                     // For Python apps, start with Python runtime
+                    // Check if TTY is attached for this app
+                    let tty_tx = if tty_subscriptions.contains(&uuid) {
+                        Some(tty_output_tx.clone())
+                    } else {
+                        None
+                    };
+                    
                     state
                         .runner
                         .start_python_app(
@@ -271,6 +278,7 @@ async fn handle_client_message(
                             storage_dir,
                             state.repository.clone(),
                             Some(completion_tx.clone()),
+                            tty_tx,
                         )
                         .await
                 }
@@ -278,6 +286,13 @@ async fn handle_client_message(
                     // For WASM apps, get the WASM bytes
                     match state.repository.get_wasm(uuid).await {
                         Ok(wasm) => {
+                            // Check if TTY is attached for this app
+                            let tty_tx = if tty_subscriptions.contains(&uuid) {
+                                Some(tty_output_tx.clone())
+                            } else {
+                                None
+                            };
+                            
                             state
                                 .runner
                                 .start_app(
@@ -286,6 +301,7 @@ async fn handle_client_message(
                                     storage_dir,
                                     state.repository.clone(),
                                     Some(completion_tx.clone()),
+                                    tty_tx,
                                 )
                                 .await
                         }
@@ -529,6 +545,13 @@ async fn handle_client_message(
             let restart_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
                     // For Python apps, restart with Python runtime
+                    // Check if TTY is attached for this app
+                    let tty_tx = if tty_subscriptions.contains(&uuid) {
+                        Some(tty_output_tx.clone())
+                    } else {
+                        None
+                    };
+                    
                     state
                         .runner
                         .start_python_app(
@@ -537,6 +560,7 @@ async fn handle_client_message(
                             storage_dir,
                             state.repository.clone(),
                             Some(completion_tx.clone()),
+                            tty_tx,
                         )
                         .await
                 }
@@ -544,6 +568,13 @@ async fn handle_client_message(
                     // For WASM apps, get the WASM bytes
                     match state.repository.get_wasm(uuid).await {
                         Ok(wasm) => {
+                            // Check if TTY is attached for this app
+                            let tty_tx = if tty_subscriptions.contains(&uuid) {
+                                Some(tty_output_tx.clone())
+                            } else {
+                                None
+                            };
+                            
                             state
                                 .runner
                                 .start_app(
@@ -552,6 +583,7 @@ async fn handle_client_message(
                                     storage_dir,
                                     state.repository.clone(),
                                     Some(completion_tx.clone()),
+                                    tty_tx,
                                 )
                                 .await
                         }

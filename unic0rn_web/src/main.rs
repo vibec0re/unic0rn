@@ -363,6 +363,12 @@ impl Component for App {
 
             // TTY operations
             Msg::AttachTTY(uuid) => {
+                // Prevent duplicate TTY attachments
+                if self.tty_attached == Some(uuid) {
+                    web_sys::console::log_1(&format!("⚠️ TTY already attached to {}", uuid).into());
+                    return false;
+                }
+                
                 if let Some(ws) = &self.ws {
                     let msg = ClientMessage::AttachTTY { uuid };
                     if let Ok(data) = serde_cbor::to_vec(&msg) {
@@ -416,8 +422,20 @@ impl Component for App {
                                     // Store terminal instance
                                     window.terminals['{}'] = term;
                                     
-                                    // Handle input
+                                    // Handle input with local echo
                                     term.onData((data) => {{
+                                        // Handle special characters
+                                        if (data === '\x7F' || data === '\b' || data === '\x08') {{
+                                            // Backspace - move cursor back, write space, move back again
+                                            term.write('\b \b');
+                                        }} else if (data === '\r') {{
+                                            // Enter key - write newline
+                                            term.write('\r\n');
+                                        }} else {{
+                                            // Normal character - echo it
+                                            term.write(data);
+                                        }}
+                                        
                                         // Send input data to Rust
                                         window.ttyInput = data;
                                         window.ttyInputUuid = '{}';
