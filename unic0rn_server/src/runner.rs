@@ -927,6 +927,7 @@ impl WasmRunner {
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
         wasi_builder.env("PYTHONDONTWRITEBYTECODE", "1");  // Don't try to write .pyc files in WASI
+        wasi_builder.env("PYTHONUNBUFFERED", "1");  // FORCE UNBUFFERED OUTPUT!!! No buffering at all!
         wasi_builder.env("PYTHONIOENCODING", "utf-8");  // Force UTF-8 for stdin/stdout/stderr
         wasi_builder.env("PYTHONUTF8", "1");  // Enable UTF-8 mode
         wasi_builder.env("LANG", "en_US.UTF-8");  // Set locale to UTF-8
@@ -946,6 +947,7 @@ impl WasmRunner {
         
         // Set Python command line args
         wasi_builder.arg("python");
+        wasi_builder.arg("-u");  // UNBUFFERED!!! Force stdout/stderr to be unbuffered!
         // Removed -S flag to allow site module which sets up imports properly
         wasi_builder.arg("/runtime/base.py");
         wasi_builder.arg(&script_name);
