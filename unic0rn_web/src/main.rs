@@ -460,11 +460,13 @@ impl Component for App {
                                     delete window.terminals['{}'];
                                 }}
                                 
-                                // Remove old event handler if exists
-                                if (window.ttyHandlers['{}']) {{
-                                    window.removeEventListener('ttyinput', window.ttyHandlers['{}']);
-                                    delete window.ttyHandlers['{}'];
-                                    console.log('🧹 Removed old ttyinput handler for {}');
+                                // Remove ALL old event handlers to prevent duplicates
+                                if (window.ttyHandlers) {{
+                                    for (const [id, handler] of Object.entries(window.ttyHandlers)) {{
+                                        window.removeEventListener('ttyinput', handler);
+                                        console.log(`🧹 Removed ttyinput handler for ${{id}}`);
+                                    }}
+                                    window.ttyHandlers = {{}};
                                 }}
                                 
                                 const termElement = document.getElementById('{}');
@@ -497,13 +499,6 @@ impl Component for App {
                                     
                                     // Store terminal instance
                                     window.terminals['{}'] = term;
-                                    
-                                    // Create handler function for this UUID
-                                    window.ttyHandlers['{}'] = function(e) {{
-                                        if (window.ttyInputUuid === '{}') {{
-                                            // This event is for our terminal
-                                        }}
-                                    }};
                                     
                                     // Handle input - send to server, let server echo back
                                     term.onData((data) => {{
@@ -542,16 +537,44 @@ impl Component for App {
                             }).forget();
                             
                             // Set up input handler with UUID filtering
+                            // Store it globally so we can remove it later
+                            let handler_script = format!(r#"
+                                // Create the actual handler function
+                                const handler = function(e) {{
+                                    if (window.ttyInputUuid === '{}') {{
+                                        // This event is for our terminal, trigger Rust handler
+                                        window.rustTtyHandler = true;
+                                        window.rustTtyHandlerUuid = '{}';
+                                    }}
+                                }};
+                                
+                                // Store handler reference for cleanup
+                                window.ttyHandlers['{}'] = handler;
+                                
+                                // Add event listener
+                                window.addEventListener('ttyinput', handler);
+                                
+                                console.log('📡 Added ttyinput handler for {}');
+                            "#, uuid_for_input, uuid_for_input, uuid_for_input, uuid_for_input);
+                            let _ = eval(&handler_script);
+                            
+                            // Set up Rust-side handler that checks the flag
                             let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
                                 if let Some(window) = web_sys::window() {
-                                    let uuid_val = js_sys::Reflect::get(&window, &"ttyInputUuid".into()).unwrap();
-                                    // Only process if this event is for our UUID
-                                    if let Some(event_uuid_str) = uuid_val.as_string() {
-                                        if event_uuid_str == uuid_for_input.to_string() {
-                                            let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
-                                            let input_str = input.as_string().unwrap_or_default();
-                                            let input_bytes = input_str.as_bytes().to_vec();
-                                            link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                    let flag = js_sys::Reflect::get(&window, &"rustTtyHandler".into()).unwrap();
+                                    if flag.as_bool().unwrap_or(false) {
+                                        let handler_uuid = js_sys::Reflect::get(&window, &"rustTtyHandlerUuid".into()).unwrap();
+                                        if let Some(handler_uuid_str) = handler_uuid.as_string() {
+                                            if handler_uuid_str == uuid_for_input.to_string() {
+                                                // Reset flag
+                                                let _ = js_sys::Reflect::set(&window, &"rustTtyHandler".into(), &false.into());
+                                                
+                                                // Get input data
+                                                let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
+                                                let input_str = input.as_string().unwrap_or_default();
+                                                let input_bytes = input_str.as_bytes().to_vec();
+                                                link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                            }
                                         }
                                     }
                                 }
