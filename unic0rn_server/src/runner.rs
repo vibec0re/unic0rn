@@ -15,6 +15,8 @@ use wasmtime::{Engine, Linker, Module, Store};
 use wasmtime_wasi::pipe::MemoryOutputPipe;
 use wasmtime_wasi::WasiCtxBuilder;
 
+use crate::tty::InteractivePipe;
+
 pub struct WasmRunner {
     engine: Engine,
     running_apps: Arc<RwLock<HashMap<Uuid, RunningApp>>>,
@@ -27,6 +29,7 @@ struct RunningApp {
     stop_tx: mpsc::Sender<()>,
     pid: u32,
     start_time: Instant,
+    interactive_pipe: Option<InteractivePipe>,
 }
 
 impl WasmRunner {
@@ -351,6 +354,7 @@ impl WasmRunner {
         storage_dir: PathBuf,
         repository: Arc<crate::repository::Repository>,
         completion_tx: Option<mpsc::Sender<Uuid>>,
+        tty_output_tx: Option<mpsc::UnboundedSender<(Uuid, Vec<u8>)>>,
     ) -> Result<u32, AppError> {
         // Check if Python runtime is available
         let python_runtime = self.python_runtime.as_ref()
@@ -376,6 +380,14 @@ impl WasmRunner {
                 .map_err(|e| AppError::Internal(format!("Failed to compile Python: {}", e)))?)
         };
         
+        // Create interactive pipe if TTY output channel provided
+        let interactive_pipe = tty_output_tx.map(|tx| {
+            debug!("🔌 Creating interactive TTY pipe for Python app {}", uuid);
+            InteractivePipe::new(tx, uuid)
+        });
+        
+        let pipe_for_runner = interactive_pipe.clone();
+        
         let engine = self.engine.clone();
         let running_apps = self.running_apps.clone();
         
@@ -388,6 +400,7 @@ impl WasmRunner {
                 repository,
                 uuid,
                 &mut stop_rx,
+                pipe_for_runner,
             ).await;
             
             match result {
@@ -415,6 +428,7 @@ impl WasmRunner {
                 stop_tx,
                 pid,
                 start_time: Instant::now(),
+                interactive_pipe,
             },
         );
         
@@ -428,6 +442,7 @@ impl WasmRunner {
         storage_dir: PathBuf,
         repository: Arc<crate::repository::Repository>,
         completion_tx: Option<mpsc::Sender<Uuid>>,
+        tty_output_tx: Option<mpsc::UnboundedSender<(Uuid, Vec<u8>)>>,
     ) -> Result<u32, AppError> {
         let running = self.running_apps.read().await;
         if running.contains_key(&uuid) {
@@ -441,6 +456,14 @@ impl WasmRunner {
         let engine = self.engine.clone();
         let running_apps = self.running_apps.clone();
         let completion_tx = completion_tx.clone();
+        
+        // Create interactive pipe if TTY output channel provided
+        let interactive_pipe = tty_output_tx.map(|tx| {
+            debug!("🔌 Creating interactive TTY pipe for WASI app {}", uuid);
+            InteractivePipe::new(tx, uuid)
+        });
+        
+        let pipe_for_runner = interactive_pipe.clone();
 
         // Check if this is a Component or Module
         let is_component = Self::is_component(&wasm_bytes);
@@ -459,6 +482,7 @@ impl WasmRunner {
                     repository,
                     uuid,
                     &mut stop_rx,
+                    pipe_for_runner.clone(),
                 )
                 .await;
 
@@ -479,7 +503,7 @@ impl WasmRunner {
             
             tokio::spawn(async move {
                 let result =
-                    Self::run_wasm_app(engine, module, storage_dir, repository, uuid, &mut stop_rx)
+                    Self::run_wasm_app(engine, module, storage_dir, repository, uuid, &mut stop_rx, pipe_for_runner)
                         .await;
 
                 match result {
@@ -515,6 +539,7 @@ impl WasmRunner {
                 stop_tx,
                 pid,
                 start_time: Instant::now(),
+                interactive_pipe,
             },
         );
 
@@ -528,10 +553,11 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        interactive_pipe: Option<InteractivePipe>,
     ) -> anyhow::Result<()> {
         // WASI-only platform! 100% WASI!
         debug!("🚀 Running WASI app with full std support!");
-        Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx).await
+        Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx, interactive_pipe).await
     }
 
     async fn run_wasi_app(
@@ -541,12 +567,13 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        interactive_pipe: Option<InteractivePipe>,
     ) -> anyhow::Result<()> {
         debug!("🚀 Running WASI module with STREAMING!");
 
         // ALWAYS use streaming for better real-time output!
         // This function handles both module and component formats with streaming
-        Self::run_wasi_module_streaming(engine, module, storage_dir, repository, uuid, stop_rx)
+        Self::run_wasi_module_streaming(engine, module, storage_dir, repository, uuid, stop_rx, interactive_pipe)
             .await
     }
 
@@ -633,6 +660,7 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        interactive_pipe: Option<InteractivePipe>,
     ) -> anyhow::Result<()> {
         debug!("🚀🚀 Running WASI Module with REAL-TIME STREAMING!!");
 
@@ -649,6 +677,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
 
         impl AsyncWrite for StreamWriter {
@@ -662,11 +691,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
 
-                // Write directly to repository for persistence!
-                tokio::spawn(async move {
-                    debug!("🌊 STREAMING {} bytes in real-time!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
+                // If we have a TTY pipe, send output there for history and display
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        debug!("🌊 STREAMING {} bytes in real-time!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
+                }
 
                 Poll::Ready(Ok(buf.len()))
             }
@@ -690,12 +725,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         // Create AsyncStdoutStream wrappers for streaming output
@@ -708,6 +745,17 @@ impl WasmRunner {
         // Build WASI context
         let wasi_ctx = {
             let mut builder = WasiCtxBuilder::new();
+            
+            // Use interactive pipe for stdin if provided
+            if let Some(pipe) = interactive_pipe {
+                let stdin_stream = crate::tty::create_tty_stdin(pipe);
+                builder.stdin(stdin_stream);
+                debug!("🔌 Using AsyncReadStream for WASI module - proper async stdin!");
+            } else {
+                use wasmtime_wasi::pipe::MemoryInputPipe;
+                let stdin_pipe = MemoryInputPipe::new(""); // Empty stdin for non-interactive
+                builder.stdin(stdin_pipe);
+            }
             builder.stdout(stdout_stream);
             builder.stderr(stderr_stream);
             builder.inherit_env();
@@ -776,6 +824,7 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        interactive_pipe: Option<InteractivePipe>,
     ) -> anyhow::Result<()> {
         debug!("🐍🚀 Running Python app with script: {}", script_name);
         
@@ -792,6 +841,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
         
         impl AsyncWrite for StreamWriter {
@@ -805,10 +855,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
                 
-                tokio::spawn(async move {
-                    debug!("🐍 STREAMING {} bytes from Python!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
+                // If we have a TTY pipe, send output there for history and display
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        debug!("🐍 STREAMING {} bytes from Python!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
+                }
                 
                 Poll::Ready(Ok(buf.len()))
             }
@@ -832,12 +889,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
         
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
         
         let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
@@ -847,13 +906,28 @@ impl WasmRunner {
         use wasmtime_wasi::{DirPerms, FilePerms};
         
         let mut wasi_builder = WasiCtxBuilder::new();
+        
+        // Setup stdin based on TTY mode
+        if let Some(pipe) = interactive_pipe.clone() {
+            // Use AsyncReadStream with our InteractivePipe
+            let stdin_stream = crate::tty::create_tty_stdin(pipe);
+            wasi_builder.stdin(stdin_stream);
+            debug!("🔌 Using AsyncReadStream for Python app - proper async stdin!");
+        } else {
+            use wasmtime_wasi::pipe::MemoryInputPipe;
+            let stdin_pipe = MemoryInputPipe::new("");  // Empty stdin for non-interactive
+            wasi_builder.stdin(stdin_pipe);
+        }
         wasi_builder.stdout(stdout_stream);
         wasi_builder.stderr(stderr_stream);
-        wasi_builder.env("UCRN_STAGE", "main");
+        
+        // Set Python env vars BEFORE inherit_env to ensure they take precedence
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
+        wasi_builder.env("PYTHONDONTWRITEBYTECODE", "1");  // Don't try to write .pyc files in WASI
+        wasi_builder.env("UCRN_STAGE", "main");
         
-        // Mount Python runtime directory (read-only)
+        // Mount Python runtime directory (WASI doesn't have EXECUTE perms)
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime",
             DirPerms::READ, FilePerms::READ)?;
         
@@ -866,7 +940,7 @@ impl WasmRunner {
         
         // Set Python command line args
         wasi_builder.arg("python");
-        wasi_builder.arg("-S");  // Skip site module to avoid startup issues
+        // Removed -S flag to allow site module which sets up imports properly
         wasi_builder.arg("/runtime/base.py");
         wasi_builder.arg(&script_name);
         
@@ -918,6 +992,7 @@ impl WasmRunner {
         repository: Arc<crate::repository::Repository>,
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
+        interactive_pipe: Option<InteractivePipe>,
     ) -> anyhow::Result<()> {
         info!("🚀🚀 Running WASI Preview 2 Component!");
 
@@ -931,6 +1006,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
 
         impl AsyncWrite for StreamWriter {
@@ -944,11 +1020,17 @@ impl WasmRunner {
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
 
-                // Write directly to repository for real-time streaming!
-                tokio::spawn(async move {
-                    info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
-                    repository.append_output(uuid, output_type, data).await;
-                });
+                // If we have a TTY pipe, send output there for history and display
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                    // Don't also send to repository - TTY handles display
+                } else {
+                    // No TTY - send to repository for normal display
+                    tokio::spawn(async move {
+                        info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
+                        repository.append_output(uuid, output_type, data).await;
+                    });
+                }
 
                 Poll::Ready(Ok(buf.len()))
             }
@@ -972,12 +1054,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         // Create AsyncStdoutStream wrappers for streaming output
@@ -986,6 +1070,17 @@ impl WasmRunner {
 
         // Build WASI context for component with streaming outputs
         let mut wasi_builder = WasiCtxBuilder::new();
+        
+        // Use interactive pipe for stdin if provided
+        if let Some(pipe) = interactive_pipe {
+            let stdin_stream = crate::tty::create_tty_stdin(pipe);
+            wasi_builder.stdin(stdin_stream);
+            debug!("🔌 Using AsyncReadStream for WASI component - proper async stdin!");
+        } else {
+            use wasmtime_wasi::pipe::MemoryInputPipe;
+            let stdin_pipe = MemoryInputPipe::new(""); // Empty stdin for non-interactive
+            wasi_builder.stdin(stdin_pipe);
+        }
         wasi_builder.stdout(stdout_stream);
         wasi_builder.stderr(stderr_stream);
         wasi_builder.inherit_env();
@@ -1029,6 +1124,195 @@ impl WasmRunner {
 
         info!("✅ Preview 2 Component completed with STREAMING!");
 
+        exec_result
+    }
+
+    /// Send TTY input to a running interactive app
+    pub async fn send_tty_input(&self, uuid: Uuid, data: &[u8]) -> Result<(), AppError> {
+        let running_apps = self.running_apps.read().await;
+        
+        if let Some(app) = running_apps.get(&uuid) {
+            if let Some(ref pipe) = app.interactive_pipe {
+                pipe.send_input(data)
+                    .map_err(|e| AppError::Internal(format!("Failed to send TTY input: {}", e)))?;
+                tracing::debug!("🔌 Sent {} bytes of TTY input to app {}", data.len(), uuid);
+                Ok(())
+            } else {
+                Err(AppError::NotRunning(uuid))
+            }
+        } else {
+            Err(AppError::NotFound(uuid))
+        }
+    }
+
+    /// Check if an app has TTY capabilities
+    pub async fn has_tty(&self, uuid: Uuid) -> bool {
+        let running_apps = self.running_apps.read().await;
+        running_apps.get(&uuid)
+            .map(|app| app.interactive_pipe.is_some())
+            .unwrap_or(false)
+    }
+    
+    /// Update the TTY output channel for a running app (for reconnection)
+    pub async fn update_tty_output(&self, uuid: Uuid, output_tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) -> Result<(), AppError> {
+        let running_apps = self.running_apps.read().await;
+        
+        if let Some(app) = running_apps.get(&uuid) {
+            if let Some(ref pipe) = app.interactive_pipe {
+                // Update the output sender in the pipe
+                pipe.update_output_sender(output_tx.clone());
+                
+                // Replay terminal history with small delay for terminal readiness
+                let history_size = pipe.get_output_history().len();
+                if history_size > 0 {
+                    let pipe_clone = pipe.clone();
+                    let output_tx_clone = output_tx.clone();
+                    tokio::spawn(async move {
+                        // Small delay for terminal to be ready
+                        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+                        tracing::info!("📼 Replaying {} bytes of TTY history", history_size);
+                        pipe_clone.replay_to(&output_tx_clone);
+                    });
+                }
+                
+                tracing::info!("✅ Updated TTY output channel for app {} (history replay scheduled)", uuid);
+                Ok(())
+            } else {
+                Err(AppError::Internal(format!("App {} has no TTY", uuid)))
+            }
+        } else {
+            Err(AppError::NotFound(uuid))
+        }
+    }
+
+    /// Start a WASI app with interactive TTY support
+    pub async fn start_interactive_app(
+        &self,
+        uuid: Uuid,
+        wasm: Vec<u8>,
+        storage_dir: PathBuf,
+        _repository: Arc<crate::repository::Repository>,
+        completion_tx: Option<mpsc::Sender<Uuid>>,
+        tty_output_tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
+    ) -> Result<u32, AppError> {
+        let engine = self.engine.clone();
+        let pid = uuid.as_u128() as u32; // Simple PID generation
+
+        // Create interactive pipe for TTY communication
+        let interactive_pipe = InteractivePipe::new(tty_output_tx, uuid);
+        let pipe_for_wasi = interactive_pipe.clone();
+
+        let (stop_tx, mut stop_rx) = mpsc::channel::<()>(1);
+
+        let handle = tokio::spawn(async move {
+            debug!("🔌 Starting interactive WASI app {}", uuid);
+
+            let result = Self::run_interactive_wasm(
+                engine,
+                &wasm,
+                storage_dir,
+                pipe_for_wasi,
+                &mut stop_rx,
+            ).await;
+
+            match result {
+                Ok(()) => {
+                    info!("✅ Interactive WASI app {} completed", uuid);
+                }
+                Err(e) => {
+                    error!("❌ Interactive WASI app {} failed: {}", uuid, e);
+                }
+            }
+
+            // Notify completion if requested
+            if let Some(completion_tx) = completion_tx {
+                let _ = completion_tx.send(uuid).await;
+            }
+        });
+
+        // Store running app with interactive pipe
+        self.running_apps.write().await.insert(
+            uuid,
+            RunningApp {
+                handle,
+                stop_tx,
+                pid,
+                start_time: Instant::now(),
+                interactive_pipe: Some(interactive_pipe),
+            },
+        );
+
+        info!("🔌 Started interactive WASI app {} with TTY support", uuid);
+        Ok(pid)
+    }
+
+    /// Run WASM with interactive TTY pipes
+    async fn run_interactive_wasm(
+        engine: Engine,
+        wasm: &[u8],
+        storage_dir: PathBuf,
+        _pipe: InteractivePipe,
+        stop_rx: &mut mpsc::Receiver<()>,
+    ) -> Result<(), AppError> {
+        use wasmtime_wasi::{DirPerms, FilePerms};
+
+        // Build WASI context with interactive pipes
+        // For now, use MemoryOutputPipe for output and inherit stdin
+        // TODO: Implement proper bidirectional TTY pipes
+        
+        use wasmtime_wasi::pipe::MemoryOutputPipe;
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        let stderr_pipe = MemoryOutputPipe::new(4096);
+
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.inherit_stdin(); // For now, inherit host stdin
+        wasi_builder.stdout(stdout_pipe.clone());
+        wasi_builder.stderr(stderr_pipe.clone());
+        
+        wasi_builder.env("UCRN_STAGE", "main");
+        wasi_builder.inherit_env();
+
+        // Add storage directory if exists
+        if storage_dir.exists() {
+            debug!("📁 Providing interactive filesystem access to: {:?}", storage_dir);
+            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())
+                .map_err(|e| AppError::Internal(format!("Failed to preopen dir: {}", e)))?;
+        }
+
+        let wasi_ctx = wasi_builder.build_p1();
+        let mut store = Store::new(&engine, wasi_ctx);
+
+        // Create module and linker
+        let module = Module::new(&engine, wasm)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        // Instantiate and get _start function
+        let instance = linker.instantiate_async(&mut store, &module).await
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        let start = instance
+            .get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        info!("🔌 Running interactive WASI app with TTY pipes");
+
+        // Run with stop signal support
+        let exec_result = tokio::select! {
+            result = start.call_async(&mut store, ()) => {
+                result.map_err(|e| AppError::Internal(e.to_string()))
+            }
+            _ = stop_rx.recv() => {
+                debug!("Interactive app stop requested");
+                Ok(())
+            }
+        };
+
+        info!("✅ Interactive WASI app completed");
         exec_result
     }
 }

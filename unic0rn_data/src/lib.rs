@@ -46,7 +46,7 @@ impl From<AppManifest> for AppAbout {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum RuntimeType {
     WasmModule,      // Direct WASM P1 module
     WasmComponent,   // WASI P2 Component
@@ -138,6 +138,21 @@ pub enum ServerMessage {
         uuid: Uuid,
         filename: String,
     },
+    // TTY operations
+    TTYAttached {
+        uuid: Uuid,
+    },
+    TTYDetached {
+        uuid: Uuid,
+    },
+    TTYOutput {
+        uuid: Uuid,
+        data: Vec<u8>,
+    },
+    TTYError {
+        uuid: Uuid,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,6 +221,22 @@ pub enum ClientMessage {
     },
     ClearOutput {
         uuid: Uuid,
+    },
+    // TTY operations
+    AttachTTY {
+        uuid: Uuid,
+    },
+    DetachTTY {
+        uuid: Uuid,
+    },
+    TTYInput {
+        uuid: Uuid,
+        data: Vec<u8>,
+    },
+    TTYResize {
+        uuid: Uuid,
+        cols: u16,
+        rows: u16,
     },
 }
 

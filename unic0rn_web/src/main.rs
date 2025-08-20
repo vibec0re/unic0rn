@@ -1,11 +1,19 @@
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{BinaryType, DragEvent, File, FileReader, HtmlInputElement, MessageEvent, WebSocket};
 use yew::prelude::*;
 use yew_router::prelude::*;
+use js_sys::Function;
 
 use unic0rn_data::*;
 use uuid::Uuid;
+
+// XTerm.js bindings
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
 
 pub enum Msg {
     Connect,
@@ -32,6 +40,12 @@ pub enum Msg {
     DeleteStorageFile(Uuid, String),
     CloseFileViewer,
     ClearError,
+    // TTY operations
+    AttachTTY(Uuid),
+    DetachTTY(Uuid),
+    InitTerminal(Uuid),
+    TTYInput(Uuid, Vec<u8>),
+    TTYOutputReceived(Uuid, Vec<u8>),
 }
 
 pub struct App {
@@ -47,6 +61,10 @@ pub struct App {
     viewing_file: Option<(Uuid, String, String)>, // (app_uuid, filename, content)
     selected_app: Option<Uuid>,
     app_metrics: std::collections::HashMap<Uuid, unic0rn_data::ResourceStats>,
+    // TTY state
+    tty_attached: std::collections::HashSet<Uuid>,  // Multiple apps can have TTY attached
+    terminal_ref: NodeRef,
+    tty_buffer: std::collections::HashMap<Uuid, Vec<Vec<u8>>>, // Buffer TTY output until terminal ready
 }
 
 impl Component for App {
@@ -86,6 +104,9 @@ impl Component for App {
             viewing_file: None,
             selected_app,
             app_metrics: std::collections::HashMap::new(),
+            tty_attached: std::collections::HashSet::new(),
+            terminal_ref: NodeRef::default(),
+            tty_buffer: std::collections::HashMap::new(),
         }
     }
 
@@ -168,52 +189,22 @@ impl Component for App {
                         output_type: _,
                         data,
                     } => {
-                        web_sys::console::log_1(
-                            &format!(
-                                "🔍 WebUI received StdioOutput: {} bytes for {}",
-                                data.len(),
-                                uuid
-                            )
-                            .into(),
-                        );
-                        if let Ok(text) = String::from_utf8(data) {
-                            web_sys::console::log_1(
-                                &format!("📺 Adding terminal output: {:?}", text).into(),
-                            );
-                            let entry = self.terminal_outputs.entry(uuid).or_insert_with(Vec::new);
-                            entry.push(text);
-                            if entry.len() > 100 {
-                                entry.drain(0..50);
-                            }
-
-                            // Auto-scroll terminal to bottom if it's the selected app
-                            if Some(uuid) == self.selected_app {
-                                let terminal_id = format!("terminal-{}", uuid);
-                                if let Some(window) = web_sys::window() {
-                                    if let Some(document) = window.document() {
-                                        if let Some(element) =
-                                            document.get_element_by_id(&terminal_id)
-                                        {
-                                            if let Ok(html_element) =
-                                                element.dyn_into::<web_sys::HtmlElement>()
-                                            {
-                                                // Check if user is already at bottom (within 50px)
-                                                let scroll_height = html_element.scroll_height();
-                                                let scroll_top = html_element.scroll_top();
-                                                let client_height = html_element.client_height();
-                                                let at_bottom =
-                                                    (scroll_height - scroll_top - client_height)
-                                                        < 50;
-
-                                                // Only auto-scroll if already at bottom
-                                                if at_bottom {
-                                                    html_element.set_scroll_top(scroll_height);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        // IGNORE StdioOutput when TTY is attached - TTY handles all output
+                        if !self.tty_attached.contains(&uuid) {
+                            // Only handle StdioOutput for non-TTY apps
+                            // Write output directly to xterm.js terminal  
+                            // Use base64 to preserve all bytes including newlines
+                            let encoded = base64::encode(&data);
+                            let write_script = format!(r#"
+                                if (window.terminals && window.terminals['{}']) {{
+                                    const term = window.terminals['{}'];
+                                    // Decode base64 and write raw bytes
+                                    const binaryString = atob('{}');
+                                    term.write(binaryString);
+                                }}
+                            "#, uuid, uuid, encoded);
+                            
+                            let _ = eval(&write_script);
                         }
                     }
                     ServerMessage::AppAdded { uuid } => {
@@ -279,6 +270,34 @@ impl Component for App {
                     ServerMessage::ResourceMetrics { uuid, metrics } => {
                         self.app_metrics.insert(uuid, metrics);
                     }
+                    // TTY messages
+                    ServerMessage::TTYAttached { uuid } => {
+                        web_sys::console::log_1(&format!("🔌 TTY attached to {}", uuid).into());
+                        self.tty_attached.insert(uuid);
+                        
+                        // If this is the selected app, initialize the terminal
+                        if self.selected_app == Some(uuid) {
+                            web_sys::console::log_1(&format!("🖥️ Initializing terminal for auto-attached TTY {}", uuid).into());
+                            // Trigger terminal initialization immediately
+                            ctx.link().send_message(Msg::InitTerminal(uuid));
+                        }
+                    }
+                    ServerMessage::TTYDetached { uuid } => {
+                        web_sys::console::log_1(&format!("🔌 TTY detached from {}", uuid).into());
+                        self.tty_attached.remove(&uuid);
+                    }
+                    ServerMessage::TTYOutput { uuid, data } => {
+                        // Only process TTY output if this app has TTY attached
+                        if self.tty_attached.contains(&uuid) {
+                            web_sys::console::log_1(&format!("📥 TTY output for {} ({} bytes)", uuid, data.len()).into());
+                            ctx.link().send_message(Msg::TTYOutputReceived(uuid, data));
+                        } else {
+                            web_sys::console::log_1(&format!("⚠️ Ignoring TTY output for {} (not in attached set)", uuid).into());
+                        }
+                    }
+                    ServerMessage::TTYError { uuid, message } => {
+                        web_sys::console::error_1(&format!("TTY Error for {}: {}", uuid, message).into());
+                    }
                     _ => {}
                 }
                 true
@@ -301,6 +320,32 @@ impl Component for App {
             }
 
             Msg::SelectApp(uuid) => {
+                // Dispose all existing terminals and handlers when switching apps
+                let cleanup_all_script = r#"
+                    if (window.terminals) {
+                        console.log('🧹 Disposing all terminals before switching apps');
+                        for (const [id, term] of Object.entries(window.terminals)) {
+                            console.log(`  Disposing terminal for ${id}`);
+                            term.dispose();
+                        }
+                        window.terminals = {};
+                    }
+                    
+                    // Remove all event handlers
+                    if (window.ttyHandlers) {
+                        for (const [id, handler] of Object.entries(window.ttyHandlers)) {
+                            window.removeEventListener('ttyinput', handler);
+                            console.log(`  Removed handler for ${id}`);
+                        }
+                        window.ttyHandlers = {};
+                    }
+                "#;
+                let _ = eval(cleanup_all_script);
+                
+                // Clear TTY attachments and buffers
+                self.tty_attached.clear();
+                self.tty_buffer.clear();
+                
                 self.selected_app = Some(uuid);
                 // Update URL
                 if let Some(window) = web_sys::window() {
@@ -312,17 +357,38 @@ impl Component for App {
                         );
                     }
                 }
+                
+                // Initialize terminal for selected app immediately
+                ctx.link().send_message(Msg::AttachTTY(uuid));
+                
                 true
             }
 
             Msg::StartApp(uuid) => {
-                // Clear terminal output before starting
+                // Dispose any existing terminal for this app before starting
+                let cleanup_script = format!(r#"
+                    if (window.terminals && window.terminals['{}']) {{
+                        console.log('🧹 Disposing terminal for {} before restart');
+                        window.terminals['{}'].dispose();
+                        delete window.terminals['{}'];
+                    }}
+                "#, uuid, uuid, uuid, uuid);
+                let _ = eval(&cleanup_script);
+                
+                // Clear terminal output and buffers before starting
                 self.terminal_outputs.remove(&uuid);
+                self.tty_buffer.remove(&uuid);
+                self.tty_attached.remove(&uuid);
+                
                 self.selected_app = Some(uuid);
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
+                
+                // Initialize terminal immediately after starting
+                ctx.link().send_message(Msg::AttachTTY(uuid));
+                
                 true
             }
 
@@ -338,6 +404,249 @@ impl Component for App {
             Msg::ClearError => {
                 self.error_message = None;
                 true
+            }
+
+            // TTY operations
+            Msg::AttachTTY(uuid) => {
+                // Prevent duplicate TTY attachments
+                if self.tty_attached.contains(&uuid) {
+                    web_sys::console::log_1(&format!("⚠️ TTY already attached to {}", uuid).into());
+                    return false;
+                }
+                
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::AttachTTY { uuid };
+                    if let Ok(data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&data);
+                        web_sys::console::log_1(&format!("🔌 Attaching TTY to {}", uuid).into());
+                        
+                        // Initialize terminal after TTY is attached
+                        ctx.link().send_message(Msg::InitTerminal(uuid));
+                    }
+                }
+                false
+            }
+            
+            Msg::InitTerminal(uuid) => {
+                // Initialize xterm.js terminal
+                let link = ctx.link().clone();
+                let uuid_for_input = uuid.clone();
+                // Get any buffered data before the closure
+                let buffered_data = self.tty_buffer.remove(&uuid);
+                // Small delay needed for DOM to be ready
+                gloo::timers::callback::Timeout::new(50, move || {
+                            let terminal_id = format!("xterm-{}", uuid);
+                            let init_script = format!(r#"
+                                if (!window.terminals) {{
+                                    window.terminals = {{}};
+                                }}
+                                
+                                if (!window.ttyHandlers) {{
+                                    window.ttyHandlers = {{}};
+                                }}
+                                
+                                // Clean up any existing terminal for this app
+                                if (window.terminals['{}']) {{
+                                    console.log('🧹 Disposing existing terminal');
+                                    window.terminals['{}'].dispose();
+                                    delete window.terminals['{}'];
+                                }}
+                                
+                                // Remove ALL old event handlers to prevent duplicates
+                                if (window.ttyHandlers) {{
+                                    for (const [id, handler] of Object.entries(window.ttyHandlers)) {{
+                                        window.removeEventListener('ttyinput', handler);
+                                        console.log(`🧹 Removed ttyinput handler for ${{id}}`);
+                                    }}
+                                    window.ttyHandlers = {{}};
+                                }}
+                                
+                                const termElement = document.getElementById('{}');
+                                if (termElement && window.Terminal) {{
+                                    // Create fresh terminal instance
+                                    const term = new Terminal({{
+                                        theme: {{
+                                            background: '#0A0A0A',
+                                            foreground: '#00FF41',
+                                            cursor: '#00FF41',
+                                            cursorAccent: '#0A0A0A',
+                                            selection: 'rgba(0, 255, 65, 0.3)',
+                                        }},
+                                        fontFamily: 'JetBrains Mono, monospace',
+                                        fontSize: 14,
+                                        cursorBlink: true,
+                                        cursorStyle: 'block',
+                                        convertEol: true,  // Convert \\n to \\r\\n
+                                    }});
+                                    
+                                    // Open terminal in element
+                                    term.open(termElement);
+                                    
+                                    // Fit addon if available
+                                    if (window.FitAddon) {{
+                                        const fitAddon = new FitAddon.FitAddon();
+                                        term.loadAddon(fitAddon);
+                                        fitAddon.fit();
+                                    }}
+                                    
+                                    // Store terminal instance
+                                    window.terminals['{}'] = term;
+                                    
+                                    // Handle input - send to server, let server echo back
+                                    term.onData((data) => {{
+                                        // Just send input to server - no local echo
+                                        // The server will send back what should be displayed
+                                        window.ttyInput = data;
+                                        window.ttyInputUuid = '{}';
+                                        window.dispatchEvent(new CustomEvent('ttyinput'));
+                                    }});
+                                    
+                                    // Terminal is ready - output will come from server
+                                    
+                                    console.log('✅ Terminal initialized for {}');
+                                }}
+                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid);
+                            
+                            let _ = eval(&init_script);
+                            
+                            // Flush any buffered TTY output after terminal init  
+                            // Wait a bit for terminal to be fully ready
+                            gloo::timers::callback::Timeout::new(50, move || {
+                                if let Some(buffer_data) = buffered_data {
+                                    web_sys::console::log_1(&format!("📤 Flushing {} buffered TTY messages for {}", buffer_data.len(), uuid).into());
+                                    for data in buffer_data {
+                                        let encoded = base64::encode(&data);
+                                        let flush_script = format!(r#"
+                                            if (window.terminals && window.terminals['{}']) {{
+                                                const term = window.terminals['{}'];
+                                                const binaryString = atob('{}');
+                                                term.write(binaryString);
+                                            }}
+                                        "#, uuid, uuid, encoded);
+                                        let _ = eval(&flush_script);
+                                    }
+                                }
+                            }).forget();
+                            
+                            // Set up input handler with UUID filtering
+                            // Store it globally so we can remove it later
+                            let handler_script = format!(r#"
+                                // Create the actual handler function
+                                const handler = function(e) {{
+                                    if (window.ttyInputUuid === '{}') {{
+                                        // This event is for our terminal, trigger Rust handler
+                                        window.rustTtyHandler = true;
+                                        window.rustTtyHandlerUuid = '{}';
+                                    }}
+                                }};
+                                
+                                // Store handler reference for cleanup
+                                window.ttyHandlers['{}'] = handler;
+                                
+                                // Add event listener
+                                window.addEventListener('ttyinput', handler);
+                                
+                                console.log('📡 Added ttyinput handler for {}');
+                            "#, uuid_for_input, uuid_for_input, uuid_for_input, uuid_for_input);
+                            let _ = eval(&handler_script);
+                            
+                            // Set up Rust-side handler that checks the flag
+                            let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
+                                if let Some(window) = web_sys::window() {
+                                    let flag = js_sys::Reflect::get(&window, &"rustTtyHandler".into()).unwrap();
+                                    if flag.as_bool().unwrap_or(false) {
+                                        let handler_uuid = js_sys::Reflect::get(&window, &"rustTtyHandlerUuid".into()).unwrap();
+                                        if let Some(handler_uuid_str) = handler_uuid.as_string() {
+                                            if handler_uuid_str == uuid_for_input.to_string() {
+                                                // Reset flag
+                                                let _ = js_sys::Reflect::set(&window, &"rustTtyHandler".into(), &false.into());
+                                                
+                                                // Get input data
+                                                let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
+                                                let input_str = input.as_string().unwrap_or_default();
+                                                let input_bytes = input_str.as_bytes().to_vec();
+                                                link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                            }
+                                        }
+                                    }
+                                }
+                            }) as Box<dyn FnMut(_)>);
+                            
+                            if let Some(window) = web_sys::window() {
+                                let _ = window.add_event_listener_with_callback(
+                                    "ttyinput",
+                                    closure.as_ref().unchecked_ref()
+                                );
+                            }
+                            closure.forget();
+                        }).forget();
+                false
+            }
+
+            Msg::DetachTTY(uuid) => {
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::DetachTTY { uuid };
+                    if let Ok(data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&data);
+                        web_sys::console::log_1(&format!("🔌 Detaching TTY from {}", uuid).into());
+                        
+                        // Clean up xterm.js instance
+                        let cleanup_script = format!(r#"
+                            if (window.terminals && window.terminals['{}']) {{
+                                const term = window.terminals['{}'];
+                                term.dispose();
+                                delete window.terminals['{}'];
+                                console.log('🔌 Terminal disposed for {}');
+                            }}
+                        "#, uuid, uuid, uuid, uuid);
+                        
+                        let _ = eval(&cleanup_script);
+                    }
+                }
+                self.tty_attached.clear();
+                false
+            }
+
+            Msg::TTYInput(uuid, data) => {
+                if let Some(ws) = &self.ws {
+                    let msg = ClientMessage::TTYInput { uuid, data };
+                    if let Ok(cbor_data) = serde_cbor::to_vec(&msg) {
+                        let _ = ws.send_with_u8_array(&cbor_data);
+                    }
+                }
+                false
+            }
+
+            Msg::TTYOutputReceived(uuid, data) => {
+                // Check if terminal is ready
+                let terminal_ready = {
+                    let check_script = format!(r#"
+                        !!(window.terminals && window.terminals['{}'])
+                    "#, uuid);
+                    
+                    let result = eval(&check_script);
+                    result.as_bool().unwrap_or(false)
+                };
+                
+                if terminal_ready {
+                    // Write output to xterm.js terminal using base64 to preserve bytes
+                    let encoded = base64::encode(&data);
+                    let write_script = format!(r#"
+                        if (window.terminals && window.terminals['{}']) {{
+                            const term = window.terminals['{}'];
+                            // Decode base64 and write raw bytes
+                            const binaryString = atob('{}');
+                            term.write(binaryString);
+                        }}
+                    "#, uuid, uuid, encoded);
+                    let _ = eval(&write_script);
+                } else {
+                    // Buffer the output until terminal is ready
+                    web_sys::console::log_1(&format!("📦 Buffering TTY output for {} ({} bytes)", uuid, data.len()).into());
+                    self.tty_buffer.entry(uuid).or_insert_with(Vec::new).push(data);
+                }
+                
+                false
             }
             
             Msg::StopApp(uuid) => {
@@ -662,6 +971,19 @@ impl Component for App {
 }
 
 impl App {
+    fn render_tty_terminal(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        // Always show the terminal div - xterm.js will be initialized when ready
+        html! {
+            <div class="terminal-container" style="height: 100%; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
+                <div 
+                    ref={self.terminal_ref.clone()}
+                    id={format!("xterm-{}", uuid)}
+                    style="height: 100%; width: 100%;"
+                />
+            </div>
+        }
+    }
+
     fn render_app_item(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
         let uuid = app.metadata.uuid;
         let is_running = matches!(app.status, AppStatus::Running { .. });
@@ -731,33 +1053,9 @@ impl App {
         }
     }
 
-    fn render_terminal_full(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
-        let output = self.terminal_outputs.get(uuid);
-        let terminal_id = format!("terminal-{}", uuid);
-
-        html! {
-            <div style="flex: 1; display: flex; flex-direction: column; background: black; color: var(--matrix-green); font-family: monospace; overflow: hidden;">
-                <div id={terminal_id.clone()} style="padding: 1rem; flex: 1; overflow-y: auto;">
-                    {if let Some(lines) = output {
-                        html! {
-                            <>
-                                {for lines.iter().map(|line| html! {
-                                    <div style="white-space: pre-wrap; margin-bottom: 0.25rem;">{line}</div>
-                                })}
-                                <span class="cursor"></span>
-                            </>
-                        }
-                    } else {
-                        html! {
-                            <div style="color: var(--text-muted);">
-                                {"Waiting for output..."}
-                                <span class="cursor"></span>
-                            </div>
-                        }
-                    }}
-                </div>
-            </div>
-        }
+    fn render_terminal_full(&self, ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        // Always render TTY terminal view
+        self.render_tty_terminal(ctx, uuid)
     }
 
     fn render_controls(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
@@ -789,6 +1087,13 @@ impl App {
                                     style="text-align: left; padding-left: 1rem;"
                                 >
                                     {"[▶] RUN"}
+                                </button>
+                                <button
+                                    onclick={ctx.link().callback(move |_| Msg::AttachTTY(uuid))}
+                                    class="cyber-btn"
+                                    style="text-align: left; padding-left: 1rem; color: var(--matrix-green);"
+                                >
+                                    {"[>_] TTY"}
                                 </button>
                                 <label
                                     class="cyber-btn"

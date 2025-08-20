@@ -25,3 +25,5 @@ dashmap = "6"
 chrono = "0.4"
 toml = "0.8"
 tempfile = "3.8"
+bytes = "1.10.1"
+async-trait.workspace = true
