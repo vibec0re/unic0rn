@@ -15,6 +15,8 @@ use wasmtime::{Engine, Linker, Module, Store};
 use wasmtime_wasi::pipe::MemoryOutputPipe;
 use wasmtime_wasi::WasiCtxBuilder;
 
+use crate::tty::InteractivePipe;
+
 pub struct WasmRunner {
     engine: Engine,
     running_apps: Arc<RwLock<HashMap<Uuid, RunningApp>>>,
@@ -27,6 +29,7 @@ struct RunningApp {
     stop_tx: mpsc::Sender<()>,
     pid: u32,
     start_time: Instant,
+    interactive_pipe: Option<InteractivePipe>,
 }
 
 impl WasmRunner {
@@ -415,6 +418,7 @@ impl WasmRunner {
                 stop_tx,
                 pid,
                 start_time: Instant::now(),
+                interactive_pipe: None,
             },
         );
         
@@ -515,6 +519,7 @@ impl WasmRunner {
                 stop_tx,
                 pid,
                 start_time: Instant::now(),
+                interactive_pipe: None,
             },
         );
 
@@ -1029,6 +1034,162 @@ impl WasmRunner {
 
         info!("✅ Preview 2 Component completed with STREAMING!");
 
+        exec_result
+    }
+
+    /// Send TTY input to a running interactive app
+    pub async fn send_tty_input(&self, uuid: Uuid, data: &[u8]) -> Result<(), AppError> {
+        let running_apps = self.running_apps.read().await;
+        
+        if let Some(app) = running_apps.get(&uuid) {
+            if let Some(ref pipe) = app.interactive_pipe {
+                pipe.send_input(data)
+                    .map_err(|e| AppError::Internal(format!("Failed to send TTY input: {}", e)))?;
+                tracing::debug!("🔌 Sent {} bytes of TTY input to app {}", data.len(), uuid);
+                Ok(())
+            } else {
+                Err(AppError::NotRunning(uuid))
+            }
+        } else {
+            Err(AppError::NotFound(uuid))
+        }
+    }
+
+    /// Check if an app has TTY capabilities
+    pub async fn has_tty(&self, uuid: Uuid) -> bool {
+        let running_apps = self.running_apps.read().await;
+        running_apps.get(&uuid)
+            .map(|app| app.interactive_pipe.is_some())
+            .unwrap_or(false)
+    }
+
+    /// Start a WASI app with interactive TTY support
+    pub async fn start_interactive_app(
+        &self,
+        uuid: Uuid,
+        wasm: Vec<u8>,
+        storage_dir: PathBuf,
+        repository: Arc<crate::repository::Repository>,
+        completion_tx: Option<mpsc::Sender<Uuid>>,
+        tty_output_tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
+    ) -> Result<u32, AppError> {
+        let engine = self.engine.clone();
+        let pid = uuid.as_u128() as u32; // Simple PID generation
+
+        // Create interactive pipe for TTY communication
+        let interactive_pipe = InteractivePipe::new(tty_output_tx, uuid);
+        let pipe_for_wasi = interactive_pipe.clone();
+
+        let (stop_tx, mut stop_rx) = mpsc::channel::<()>(1);
+
+        let handle = tokio::spawn(async move {
+            debug!("🔌 Starting interactive WASI app {}", uuid);
+
+            let result = Self::run_interactive_wasm(
+                engine,
+                &wasm,
+                storage_dir,
+                pipe_for_wasi,
+                &mut stop_rx,
+            ).await;
+
+            match result {
+                Ok(()) => {
+                    info!("✅ Interactive WASI app {} completed", uuid);
+                }
+                Err(e) => {
+                    error!("❌ Interactive WASI app {} failed: {}", uuid, e);
+                }
+            }
+
+            // Notify completion if requested
+            if let Some(completion_tx) = completion_tx {
+                let _ = completion_tx.send(uuid).await;
+            }
+        });
+
+        // Store running app with interactive pipe
+        self.running_apps.write().await.insert(
+            uuid,
+            RunningApp {
+                handle,
+                stop_tx,
+                pid,
+                start_time: Instant::now(),
+                interactive_pipe: Some(interactive_pipe),
+            },
+        );
+
+        info!("🔌 Started interactive WASI app {} with TTY support", uuid);
+        Ok(pid)
+    }
+
+    /// Run WASM with interactive TTY pipes
+    async fn run_interactive_wasm(
+        engine: Engine,
+        wasm: &[u8],
+        storage_dir: PathBuf,
+        pipe: InteractivePipe,
+        stop_rx: &mut mpsc::Receiver<()>,
+    ) -> Result<(), AppError> {
+        use wasmtime_wasi::{DirPerms, FilePerms};
+
+        // Build WASI context with interactive pipes
+        // For now, use MemoryOutputPipe for output and inherit stdin
+        // TODO: Implement proper bidirectional TTY pipes
+        
+        use wasmtime_wasi::pipe::MemoryOutputPipe;
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        let stderr_pipe = MemoryOutputPipe::new(4096);
+
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.inherit_stdin(); // For now, inherit host stdin
+        wasi_builder.stdout(stdout_pipe.clone());
+        wasi_builder.stderr(stderr_pipe.clone());
+        
+        wasi_builder.env("UCRN_STAGE", "main");
+        wasi_builder.inherit_env();
+
+        // Add storage directory if exists
+        if storage_dir.exists() {
+            debug!("📁 Providing interactive filesystem access to: {:?}", storage_dir);
+            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
+        }
+
+        let wasi_ctx = wasi_builder.build_p1();
+        let mut store = Store::new(&engine, wasi_ctx);
+
+        // Create module and linker
+        let module = Module::new(&engine, wasm)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        // Instantiate and get _start function
+        let instance = linker.instantiate_async(&mut store, &module).await
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        let start = instance
+            .get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+
+        info!("🔌 Running interactive WASI app with TTY pipes");
+
+        // Run with stop signal support
+        let exec_result = tokio::select! {
+            result = start.call_async(&mut store, ()) => {
+                result.map_err(|e| AppError::Internal(e.to_string()))
+            }
+            _ = stop_rx.recv() => {
+                debug!("Interactive app stop requested");
+                Ok(())
+            }
+        };
+
+        info!("✅ Interactive WASI app completed");
         exec_result
     }
 }

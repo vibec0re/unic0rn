@@ -1,5 +1,6 @@
 mod repository;
 mod runner;
+mod tty;
 mod websocket;
 
 use axum::{extract::ws::WebSocketUpgrade, response::IntoResponse, routing::get, Router};

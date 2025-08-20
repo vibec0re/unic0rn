@@ -13,9 +13,11 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<ServerMessage>(100);
     let (completion_tx, mut completion_rx) = mpsc::channel::<Uuid>(100);
+    let (tty_output_tx, mut tty_output_rx) = mpsc::unbounded_channel::<(Uuid, Vec<u8>)>();
 
     let mut subscriptions: HashSet<Uuid> = HashSet::new();
     let _metrics_subscriptions: HashSet<Uuid> = HashSet::new();
+    let mut tty_subscriptions: HashSet<Uuid> = HashSet::new();
 
     let metrics_subs = Arc::new(RwLock::new(HashSet::<Uuid>::new()));
     let metrics_subs_for_polling = metrics_subs.clone();
@@ -116,6 +118,19 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         }
     });
 
+    // TTY output task - handles real-time TTY output from interactive apps
+    let tty_task = tokio::spawn({
+        let tx = tx.clone();
+        async move {
+            while let Some((uuid, data)) = tty_output_rx.recv().await {
+                tracing::debug!("🔌 TTY output for app {}: {} bytes", uuid, data.len());
+                let _ = tx
+                    .send(ServerMessage::TTYOutput { uuid, data })
+                    .await;
+            }
+        }
+    });
+
     while let Some(msg) = receiver.next().await {
         if let Ok(msg) = msg {
             match msg {
@@ -130,6 +145,8 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
                             &metrics_subs,
                             &output_subs,
                             &output_last_index,
+                            &mut tty_subscriptions,
+                            &tty_output_tx,
                         )
                         .await;
                     }
@@ -144,6 +161,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     output_task.abort();
     metrics_task.abort();
     completion_task.abort();
+    tty_task.abort();
 
     // Don't stop apps when client disconnects - they should run in background!
     // for uuid in subscriptions {
@@ -160,6 +178,8 @@ async fn handle_client_message(
     metrics_subs: &Arc<RwLock<HashSet<Uuid>>>,
     output_subs: &Arc<RwLock<HashSet<Uuid>>>,
     output_last_index: &Arc<RwLock<HashMap<Uuid, usize>>>,
+    tty_subscriptions: &mut HashSet<Uuid>,
+    tty_output_tx: &mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
 ) {
     match msg {
         ClientMessage::ListApps => {
@@ -610,6 +630,42 @@ async fn handle_client_message(
             state.repository.clear_output_history(uuid).await;
             let _ = state.repository.clear_saved_output(uuid).await;
             tracing::debug!("🧹 Cleared output for app {}", uuid);
+        }
+
+        // TTY operations
+        ClientMessage::AttachTTY { uuid } => {
+            tracing::info!("🔌 Attaching TTY to app {}", uuid);
+            tty_subscriptions.insert(uuid);
+            
+            let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+        }
+
+        ClientMessage::DetachTTY { uuid } => {
+            tracing::info!("🔌 Detaching TTY from app {}", uuid);
+            tty_subscriptions.remove(&uuid);
+            
+            let _ = tx.send(ServerMessage::TTYDetached { uuid }).await;
+        }
+
+        ClientMessage::TTYInput { uuid, data } => {
+            tracing::debug!("🔌 TTY input for app {}: {} bytes", uuid, data.len());
+            
+            // Send input to the running app
+            if let Err(e) = state.runner.send_tty_input(uuid, &data).await {
+                tracing::error!("❌ Failed to send TTY input to app {}: {}", uuid, e);
+                let _ = tx.send(ServerMessage::TTYError { 
+                    uuid, 
+                    message: format!("Failed to send input: {}", e) 
+                }).await;
+            }
+        }
+
+        ClientMessage::TTYResize { uuid, cols, rows } => {
+            tracing::debug!("🔌 TTY resize for app {}: {}x{}", uuid, cols, rows);
+            
+            // For now, just log the resize event
+            // TODO: Implement terminal resize handling in WASI apps
+            tracing::debug!("📐 Terminal resize not yet implemented");
         }
     }
 }
