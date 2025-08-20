@@ -102,7 +102,7 @@ impl Repository {
         // Create storage directory for user files
         let storage_dir = app_dir.join("storage");
         fs::create_dir_all(&storage_dir).await?;
-        tracing::info!("📁 Created storage directory: {:?}", storage_dir);
+        tracing::debug!("📁 Created storage directory: {:?}", storage_dir);
 
         let wasm_path = app_dir.join("app.wasm");
         fs::write(wasm_path, &wasm).await?;
@@ -134,7 +134,7 @@ impl Repository {
         use unic0rn_data::RuntimeType;
         
         // Extract manifest from Python script using Python runtime
-        tracing::info!("🐍 Extracting manifest from Python script: {}", script_name);
+        tracing::debug!("🐍 Extracting manifest from Python script: {}", script_name);
         
         // Extract manifest - require proper decorator
         let manifest = self.runner.extract_python_manifest(&script_content).await
@@ -166,12 +166,12 @@ impl Repository {
         // Create storage directory for Python script and data
         let storage_dir = app_dir.join("storage");
         fs::create_dir_all(&storage_dir).await?;
-        tracing::info!("📁 Created storage directory for Python app: {:?}", storage_dir);
+        tracing::debug!("📁 Created storage directory for Python app: {:?}", storage_dir);
         
         // Save Python script to storage
         let script_path = storage_dir.join(&script_name);
         fs::write(&script_path, &script_content).await?;
-        tracing::info!("📝 Saved Python script to: {:?}", script_path);
+        tracing::debug!("📝 Saved Python script to: {:?}", script_path);
         
         // Create data directory for user files
         let data_dir = storage_dir.join("data");
@@ -218,7 +218,7 @@ impl Repository {
             // Validate as Component
             Component::new(&engine, wasm)
                 .map_err(|e| AppError::InvalidWasm(format!("Invalid WASI Component: {}", e)))?;
-            tracing::info!("✅ Valid WASI Preview 2 Component detected!");
+            tracing::debug!("✅ Valid WASI Preview 2 Component detected!");
         } else {
             // Validate as Module
             let module =
@@ -235,7 +235,7 @@ impl Repository {
                     "Only pure WASI Command applications supported! Build with --target wasm32-wasip1".to_string()
                 ));
             }
-            tracing::info!("✅ Valid WASI Preview 1 Module detected!");
+            tracing::debug!("✅ Valid WASI Preview 1 Module detected!");
         }
 
         Ok(())
@@ -257,7 +257,7 @@ impl Repository {
         if let Some(mut info) = self.apps.get_mut(&uuid) {
             // Try to extract manifest from the updated WASI app
             if let Ok(manifest) = self.runner.extract_manifest(&wasm).await {
-                tracing::info!("🎉 Updated manifest from WASI app");
+                tracing::debug!("🎉 Updated manifest from WASI app");
                 info.metadata.about = manifest.into();
             }
             info.metadata.updated_at = Utc::now();

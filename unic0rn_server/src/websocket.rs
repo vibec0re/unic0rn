@@ -15,7 +15,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     let (completion_tx, mut completion_rx) = mpsc::channel::<Uuid>(100);
 
     let mut subscriptions: HashSet<Uuid> = HashSet::new();
-    let metrics_subscriptions: HashSet<Uuid> = HashSet::new();
+    let _metrics_subscriptions: HashSet<Uuid> = HashSet::new();
 
     let metrics_subs = Arc::new(RwLock::new(HashSet::<Uuid>::new()));
     let metrics_subs_for_polling = metrics_subs.clone();
@@ -24,7 +24,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         while let Some(msg) = rx.recv().await {
             match serde_cbor::to_vec(&msg) {
                 Ok(cbor_data) => {
-                    tracing::info!("📤 WebSocket sending message: {:?}", msg);
+                    tracing::debug!("📤 WebSocket sending message: {:?}", msg);
                     if let Err(e) = sender.send(Message::Binary(cbor_data)).await {
                         tracing::error!("❌ WebSocket send failed: {}", e);
                         break;
@@ -609,7 +609,7 @@ async fn handle_client_message(
             // Clear both output history and saved file
             state.repository.clear_output_history(uuid).await;
             let _ = state.repository.clear_saved_output(uuid).await;
-            tracing::info!("🧹 Cleared output for app {}", uuid);
+            tracing::debug!("🧹 Cleared output for app {}", uuid);
         }
     }
 }

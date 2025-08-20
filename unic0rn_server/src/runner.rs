@@ -6,7 +6,7 @@ use std::time::Instant;
 use tokio::sync::{mpsc, RwLock};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, Duration};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use unic0rn_data::{AppError, AppManifest, OutputType, ResourceStats};
 use uuid::Uuid;
 use wasmtime::component::{Component, Linker as ComponentLinker};
@@ -101,11 +101,11 @@ impl WasmRunner {
     }
 
     pub async fn extract_manifest(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
-        info!("🔍 Extracting manifest from WASI app");
+        debug!("🔍 Extracting manifest from WASI app");
 
         // Check if this is a Preview 2 Component
         if Self::is_component(wasm_bytes) {
-            info!("🚀 Detected WASI Preview 2 Component!");
+            debug!("🚀 Detected WASI Preview 2 Component!");
             return self.extract_manifest_component(wasm_bytes).await;
         }
 
@@ -162,7 +162,7 @@ impl WasmRunner {
             return Err(AppError::InvalidWasm("No manifest output".to_string()));
         };
 
-        info!("📋 Got manifest output: {}", manifest_text);
+        debug!("📋 Got manifest output: {}", manifest_text);
 
         // Parse manifest format
         Self::parse_manifest(&manifest_text)
@@ -216,7 +216,7 @@ impl WasmRunner {
         let python_runtime = self.python_runtime.as_ref()
             .ok_or_else(|| AppError::Internal("Python runtime not available".to_string()))?;
         
-        info!("🐍 Extracting manifest from Python script");
+        debug!("🐍 Extracting manifest from Python script");
         
         // Create temporary directory for script
         let temp_dir = tempfile::tempdir()
@@ -291,7 +291,7 @@ impl WasmRunner {
 
     /// Extract manifest from WASI Preview 2 Component
     async fn extract_manifest_component(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
-        info!("🚀 Extracting manifest from Preview 2 Component");
+        debug!("🚀 Extracting manifest from Preview 2 Component");
 
         let component = Component::new(&self.engine, wasm_bytes)
             .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
@@ -338,7 +338,7 @@ impl WasmRunner {
             ));
         };
 
-        info!("📋 Got component manifest: {}", manifest_text);
+        debug!("📋 Got component manifest: {}", manifest_text);
 
         // Parse using same format
         Self::parse_manifest(&manifest_text)
@@ -391,7 +391,7 @@ impl WasmRunner {
             ).await;
             
             match result {
-                Ok(()) => info!("Python app {} completed successfully", uuid),
+                Ok(()) => debug!("Python app {} completed successfully", uuid),
                 Err(e) => error!("Python app {} crashed: {}", uuid, e),
             }
             
@@ -446,7 +446,7 @@ impl WasmRunner {
         let is_component = Self::is_component(&wasm_bytes);
 
         let handle = if is_component {
-            info!("🚀 Starting WASI Preview 2 Component!");
+            debug!("🚀 Starting WASI Preview 2 Component!");
 
             let component = Component::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
@@ -463,7 +463,7 @@ impl WasmRunner {
                 .await;
 
                 match result {
-                    Ok(()) => info!("Component {} completed successfully", uuid),
+                    Ok(()) => debug!("Component {} completed successfully", uuid),
                     Err(e) => error!("Component {} crashed: {}", uuid, e),
                 }
 
@@ -472,7 +472,7 @@ impl WasmRunner {
                 }
             })
         } else {
-            info!("Starting WASI Module (legacy format)");
+            debug!("Starting WASI Module (legacy format)");
 
             let module = Module::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
@@ -484,7 +484,7 @@ impl WasmRunner {
 
                 match result {
                     Ok(()) => {
-                        info!("App {} completed successfully", uuid);
+                        debug!("App {} completed successfully", uuid);
                     }
                     Err(e) => {
                         error!("App {} crashed: {}", uuid, e);
@@ -530,7 +530,7 @@ impl WasmRunner {
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
         // WASI-only platform! 100% WASI!
-        info!("🚀 Running WASI app with full std support!");
+        debug!("🚀 Running WASI app with full std support!");
         Self::run_wasi_app(engine, module, storage_dir, repository, uuid, stop_rx).await
     }
 
@@ -542,7 +542,7 @@ impl WasmRunner {
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("🚀 Running WASI module with STREAMING!");
+        debug!("🚀 Running WASI module with STREAMING!");
 
         // ALWAYS use streaming for better real-time output!
         // This function handles both module and component formats with streaming
@@ -634,7 +634,7 @@ impl WasmRunner {
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("🚀🚀 Running WASI Module with REAL-TIME STREAMING!!");
+        debug!("🚀🚀 Running WASI Module with REAL-TIME STREAMING!!");
 
         // Note: TCP binding happens inside the WASI app itself (P2 components)
         // No need for preopened listeners since they didn't work anyway!
@@ -664,7 +664,7 @@ impl WasmRunner {
 
                 // Write directly to repository for persistence!
                 tokio::spawn(async move {
-                    info!("🌊 STREAMING {} bytes in real-time!", data.len());
+                    debug!("🌊 STREAMING {} bytes in real-time!", data.len());
                     repository.append_output(uuid, output_type, data).await;
                 });
 
@@ -718,7 +718,7 @@ impl WasmRunner {
 
             // Add storage directory if exists
             if storage_dir.exists() {
-                info!(
+                debug!(
                     "📁 Providing sandboxed filesystem access to: {:?}",
                     storage_dir
                 );
@@ -737,7 +737,7 @@ impl WasmRunner {
         let mut store = Store::new(&engine, wasi_ctx);
 
 
-        let start_time = Instant::now();
+        let _start_time = Instant::now();
 
         // Instantiate the module
         let instance = linker.instantiate_async(&mut store, &module).await?;
@@ -747,14 +747,14 @@ impl WasmRunner {
             .get_typed_func::<(), ()>(&mut store, "_start")
             .map_err(|_| anyhow::anyhow!("No _start function found"))?;
 
-        info!("🚀 Starting WASI app with AsyncWriteStream STREAMING!");
+        debug!("🚀 Starting WASI app with AsyncWriteStream STREAMING!");
 
         let exec_result = tokio::select! {
             result = start_func.call_async(&mut store, ()) => {
                 result.map(|_| ())
             }
             _ = stop_rx.recv() => {
-                info!("WASI app stop requested");
+                debug!("WASI app stop requested");
                 Ok(())
             }
         };
@@ -762,7 +762,7 @@ impl WasmRunner {
 
         drop(store);
 
-        info!("✅ WASI app completed with REAL-TIME STREAMING!");
+        debug!("✅ WASI app completed with REAL-TIME STREAMING!");
 
         exec_result
     }
@@ -777,7 +777,7 @@ impl WasmRunner {
         uuid: Uuid,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> anyhow::Result<()> {
-        info!("🐍🚀 Running Python app with script: {}", script_name);
+        debug!("🐍🚀 Running Python app with script: {}", script_name);
         
         // Use the precompiled module - INSTANT startup!
         let module = (*python_module).clone();
@@ -806,7 +806,7 @@ impl WasmRunner {
                 let output_type = self.output_type.clone();
                 
                 tokio::spawn(async move {
-                    info!("🐍 STREAMING {} bytes from Python!", data.len());
+                    debug!("🐍 STREAMING {} bytes from Python!", data.len());
                     repository.append_output(uuid, output_type, data).await;
                 });
                 
@@ -859,7 +859,7 @@ impl WasmRunner {
         
         // Mount app storage directory (read-write)
         if storage_dir.exists() {
-            info!("📁 Mounting Python app storage: {:?}", storage_dir);
+            debug!("📁 Mounting Python app storage: {:?}", storage_dir);
             wasi_builder.preopened_dir(&storage_dir, "/storage",
                 DirPerms::all(), FilePerms::all())?;
         }
@@ -891,21 +891,21 @@ impl WasmRunner {
             .get_typed_func::<(), ()>(&mut store, "_start")
             .map_err(|_| anyhow::anyhow!("No _start function in Python runtime"))?;
         
-        info!("🐍 Starting Python script execution!");
+        debug!("🐍 Starting Python script execution!");
         
         let exec_result = tokio::select! {
             result = start_func.call_async(&mut store, ()) => {
                 result.map(|_| ())
             }
             _ = stop_rx.recv() => {
-                info!("Python app stop requested");
+                debug!("Python app stop requested");
                 Ok(())
             }
         };
         
         drop(store);
         
-        info!("✅ Python app completed!");
+        debug!("✅ Python app completed!");
         
         exec_result
     }
@@ -996,7 +996,7 @@ impl WasmRunner {
         // Add storage directory if exists
         if storage_dir.exists() {
             use wasmtime_wasi::{DirPerms, FilePerms};
-            info!("📁 Providing filesystem access to: {:?}", storage_dir);
+            debug!("📁 Providing filesystem access to: {:?}", storage_dir);
             wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
         }
 
@@ -1022,7 +1022,7 @@ impl WasmRunner {
                 result.map(|_| ())
             }
             _ = stop_rx.recv() => {
-                info!("Component stop requested");
+                debug!("Component stop requested");
                 Ok(())
             }
         };
