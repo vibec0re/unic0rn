@@ -204,6 +204,8 @@ async fn handle_client_message(
                         .insert(app.metadata.uuid, app.output_history.len());
 
                     // Auto re-attach TTY for interactive Python apps on reload
+                    // NOTE: We auto-attach for ALL running interactive apps to maintain their connections
+                    // The UI will only initialize terminal for the selected one
                     if app.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
                         let is_interactive = app.metadata.script_name
                             .as_ref()

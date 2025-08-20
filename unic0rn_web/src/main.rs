@@ -62,7 +62,7 @@ pub struct App {
     selected_app: Option<Uuid>,
     app_metrics: std::collections::HashMap<Uuid, unic0rn_data::ResourceStats>,
     // TTY state
-    tty_attached: Option<Uuid>,
+    tty_attached: std::collections::HashSet<Uuid>,  // Multiple apps can have TTY attached
     terminal_ref: NodeRef,
     tty_buffer: std::collections::HashMap<Uuid, Vec<Vec<u8>>>, // Buffer TTY output until terminal ready
 }
@@ -104,7 +104,7 @@ impl Component for App {
             viewing_file: None,
             selected_app,
             app_metrics: std::collections::HashMap::new(),
-            tty_attached: None,
+            tty_attached: std::collections::HashSet::new(),
             terminal_ref: NodeRef::default(),
             tty_buffer: std::collections::HashMap::new(),
         }
@@ -269,7 +269,7 @@ impl Component for App {
                     // TTY messages
                     ServerMessage::TTYAttached { uuid } => {
                         web_sys::console::log_1(&format!("🔌 TTY attached to {}", uuid).into());
-                        self.tty_attached = Some(uuid);
+                        self.tty_attached.insert(uuid);
                         
                         // If this is the selected app, initialize the terminal
                         if self.selected_app == Some(uuid) {
@@ -283,13 +283,15 @@ impl Component for App {
                     }
                     ServerMessage::TTYDetached { uuid } => {
                         web_sys::console::log_1(&format!("🔌 TTY detached from {}", uuid).into());
-                        if self.tty_attached == Some(uuid) {
-                            self.tty_attached = None;
-                        }
+                        self.tty_attached.remove(&uuid);
                     }
                     ServerMessage::TTYOutput { uuid, data } => {
-                        if self.tty_attached == Some(uuid) {
+                        // Only process TTY output if this app has TTY attached
+                        if self.tty_attached.contains(&uuid) {
+                            web_sys::console::log_1(&format!("📥 TTY output for {} ({} bytes)", uuid, data.len()).into());
                             ctx.link().send_message(Msg::TTYOutputReceived(uuid, data));
+                        } else {
+                            web_sys::console::log_1(&format!("⚠️ Ignoring TTY output for {} (not in attached set)", uuid).into());
                         }
                     }
                     ServerMessage::TTYError { uuid, message } => {
@@ -377,7 +379,7 @@ impl Component for App {
             // TTY operations
             Msg::AttachTTY(uuid) => {
                 // Prevent duplicate TTY attachments
-                if self.tty_attached == Some(uuid) {
+                if self.tty_attached.contains(&uuid) {
                     web_sys::console::log_1(&format!("⚠️ TTY already attached to {}", uuid).into());
                     return false;
                 }
@@ -410,6 +412,7 @@ impl Component for App {
                                 
                                 // Clean up any existing terminal for this app
                                 if (window.terminals['{}']) {{
+                                    console.log('🧹 Disposing existing terminal');
                                     window.terminals['{}'].dispose();
                                     delete window.terminals['{}'];
                                 }}
@@ -519,7 +522,7 @@ impl Component for App {
                         let _ = eval(&cleanup_script);
                     }
                 }
-                self.tty_attached = None;
+                self.tty_attached.clear();
                 false
             }
 
