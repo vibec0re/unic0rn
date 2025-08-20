@@ -482,7 +482,7 @@ impl Component for App {
                                             brightGreen: '#33FF00',
                                             brightCyan: '#00FFFF',
                                         }},
-                                        fontFamily: '"Fira Code", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "JetBrains Mono", "Anonymous Pro", monospace',
+                                        fontFamily: '"Source Code Pro", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Ubuntu Mono", "Space Mono", "Courier Prime", monospace',
                                         fontSize: 15,
                                         fontWeight: '700',
                                         fontWeightBold: '900',
