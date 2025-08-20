@@ -50,13 +50,16 @@ impl Repository {
     async fn load_app_info(&self, uuid: Uuid) -> anyhow::Result<AppInfo> {
         let app_dir = self.app_dir(uuid);
         let meta_path = app_dir.join("app.meta.toml");
-        let wasm_path = app_dir.join("app.wasm");
 
         let meta_content = fs::read_to_string(meta_path).await?;
         let metadata: AppMetadata = toml::from_str(&meta_content)?;
 
-        let wasm_metadata = fs::metadata(wasm_path).await?;
-        let _size_bytes = wasm_metadata.len();
+        // Only check for WASM file if it's not a Python app
+        if !matches!(metadata.runtime_type, unic0rn_data::RuntimeType::PythonScript) {
+            let wasm_path = app_dir.join("app.wasm");
+            let wasm_metadata = fs::metadata(wasm_path).await?;
+            let _size_bytes = wasm_metadata.len();
+        }
 
         Ok(AppInfo {
             metadata,
