@@ -45,21 +45,22 @@ def main():
         except Exception:
             pass
         
-        # Output manifest
-        print("APPv1")
+        # Only output manifest if decorator was found
         if manifest:
+            print("APPv1")
             print(f"NAME: {manifest.get('name', 'Python Script')}")
             print(f"AUTHOR: {manifest.get('author', 'User')}")
             print(f"CONTACT: {manifest.get('contact', '')}")
             print(f"VERSION: {manifest.get('version', '1.0.0')}")
             print(f"DESCRIPTION: {manifest.get('description', 'Python script on WASI')}")
         else:
-            # Default fallback
-            print(f"NAME: Python Script")
-            print(f"AUTHOR: User")
-            print(f"CONTACT: ")
-            print(f"VERSION: 1.0.0")
-            print(f"DESCRIPTION: Python script on WASI")
+            # No decorator found - output error
+            print("ERROR: Python script must use @unic0rn.app decorator")
+            print("Example:")
+            print("  import unic0rn")
+            print("  @unic0rn.app(name='MyApp', author='Me', version='1.0.0', description='My app')")
+            print("  def main():")
+            print("      print('Hello!')")
 
 if __name__ == '__main__':
     main()

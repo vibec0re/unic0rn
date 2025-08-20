@@ -136,20 +136,14 @@ impl Repository {
         // Extract manifest from Python script using Python runtime
         tracing::info!("🐍 Extracting manifest from Python script: {}", script_name);
         
-        let manifest = match self.runner.extract_python_manifest(&script_content).await {
-            Ok(manifest) => manifest,
-            Err(e) => {
-                tracing::warn!("⚠️ Could not extract Python manifest: {}, using defaults", e);
-                // Create default manifest
-                unic0rn_data::AppManifest {
-                    name: script_name.replace(".py", ""),
-                    author: "Python User".to_string(),
-                    contact: String::new(),
-                    version: "1.0.0".to_string(),
-                    description: format!("Python script: {}", script_name),
-                }
-            }
-        };
+        // Extract manifest - require proper decorator
+        let manifest = self.runner.extract_python_manifest(&script_content).await
+            .map_err(|e| {
+                tracing::error!("❌ Python script missing @unic0rn.app decorator: {}", e);
+                AppError::InvalidWasm(
+                    "Python script must have @unic0rn.app decorator with manifest information".to_string()
+                )
+            })?;
         
         // Create metadata for Python app
         let mut metadata = AppMetadata::new(
