@@ -483,7 +483,7 @@ impl Component for App {
                                             brightCyan: '#00FFFF',
                                         }},
                                         fontFamily: '"JetBrains Mono", "Fira Code", "Space Mono", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", monospace',
-                                        fontSize: 20,
+                                        fontSize: 16,
                                         fontWeight: '600',
                                         fontWeightBold: '800',
                                         letterSpacing: 2,
