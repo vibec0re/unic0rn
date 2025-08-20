@@ -3,7 +3,8 @@ use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, Notify};
 use uuid::Uuid;
-use wasmtime_wasi::{StdinStream, StdoutStream, HostInputStream, HostOutputStream, StreamError};
+// Will implement WASI stream traits later
+// use wasmtime_wasi::{StdinStream, StdoutStream, HostInputStream, HostOutputStream, StreamError};
 
 /// Bidirectional pipe for interactive TTY communication with WASI apps
 #[derive(Clone)]

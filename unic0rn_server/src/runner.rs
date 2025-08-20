@@ -1069,7 +1069,7 @@ impl WasmRunner {
         uuid: Uuid,
         wasm: Vec<u8>,
         storage_dir: PathBuf,
-        repository: Arc<crate::repository::Repository>,
+        _repository: Arc<crate::repository::Repository>,
         completion_tx: Option<mpsc::Sender<Uuid>>,
         tty_output_tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
     ) -> Result<u32, AppError> {
@@ -1129,7 +1129,7 @@ impl WasmRunner {
         engine: Engine,
         wasm: &[u8],
         storage_dir: PathBuf,
-        pipe: InteractivePipe,
+        _pipe: InteractivePipe,
         stop_rx: &mut mpsc::Receiver<()>,
     ) -> Result<(), AppError> {
         use wasmtime_wasi::{DirPerms, FilePerms};
@@ -1153,7 +1153,8 @@ impl WasmRunner {
         // Add storage directory if exists
         if storage_dir.exists() {
             debug!("📁 Providing interactive filesystem access to: {:?}", storage_dir);
-            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
+            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())
+                .map_err(|e| AppError::Internal(format!("Failed to preopen dir: {}", e)))?;
         }
 
         let wasi_ctx = wasi_builder.build_p1();
