@@ -557,9 +557,9 @@ impl Component for App {
                             <button
                                 onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
                                 class="cyber-btn"
-                                style="width: 100%; margin-bottom: 0.5rem;"
+                                style="width: 100%; margin-bottom: 0.5rem; text-align: left; padding-left: 1rem;"
                             >
-                                {"[+] NEW_APP"}
+                                {"[+] NEW APP"}
                             </button>
                         </div>
                         <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
@@ -589,9 +589,9 @@ impl Component for App {
                                     <button
                                         onclick={ctx.link().callback(move |_| Msg::ClearTerminal(uuid))}
                                         class="cyber-btn"
-                                        style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                                        style="padding: 0.25rem 0.5rem; font-size: 0.75rem; text-align: left;"
                                     >
-                                        {"[CLR]"}
+                                        {"[×] CLEAR"}
                                     </button>
                                 }
                             } else {
@@ -774,8 +774,9 @@ impl App {
                                 <button
                                     onclick={ctx.link().callback(move |_| Msg::StopApp(uuid))}
                                     class="cyber-btn danger"
+                                    style="text-align: left; padding-left: 1rem;"
                                 >
-                                    {"[■ ST0P]"}
+                                    {"[■] STOP"}
                                 </button>
                             </>
                         }
@@ -785,14 +786,15 @@ impl App {
                                 <button
                                     onclick={ctx.link().callback(move |_| Msg::StartApp(uuid))}
                                     class="cyber-btn running"
+                                    style="text-align: left; padding-left: 1rem;"
                                 >
-                                    {"[▶ RUN]"}
+                                    {"[▶] RUN"}
                                 </button>
                                 <label
                                     class="cyber-btn"
-                                    style="cursor: pointer; display: flex; align-items: center; justify-content: center;"
+                                    style="cursor: pointer; text-align: left; padding-left: 1rem; display: inline-block;"
                                 >
-                                    {"[⚡ UPD]"}
+                                    {"[⚡] UPDATE"}
                                     <input
                                         type="file"
                                         accept=".wasm"
@@ -820,8 +822,9 @@ impl App {
                                         }
                                     })}
                                     class="cyber-btn danger"
+                                    style="text-align: left; padding-left: 1rem;"
                                 >
-                                    {"[🗑 D3L]"}
+                                    {"[🗑] DELETE"}
                                 </button>
                             </>
                         }
@@ -831,7 +834,7 @@ impl App {
                 <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
                     <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
-                        <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
+                        <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer; text-align: left; display: inline-block;">
                             {"[+] UPLOAD"}
                             <input
                                 type="file"
@@ -1017,9 +1020,9 @@ impl App {
                     <button
                         onclick={ctx.link().callback(|_| Msg::ClearError)}
                         class="cyber-btn"
-                        style="background: var(--error-red); color: white; padding: 0.5rem 1.5rem;"
+                        style="background: var(--error-red); color: white; padding: 0.5rem 1.5rem; text-align: left; padding-left: 1rem;"
                     >
-                        {"DISMISS"}
+                        {"[×] DISMISS"}
                     </button>
                 </div>
             </div>
