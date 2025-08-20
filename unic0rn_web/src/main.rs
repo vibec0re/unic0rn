@@ -319,6 +319,23 @@ impl Component for App {
             }
 
             Msg::SelectApp(uuid) => {
+                // Dispose all existing terminals when switching apps
+                let cleanup_all_script = r#"
+                    if (window.terminals) {
+                        console.log('🧹 Disposing all terminals before switching apps');
+                        for (const [id, term] of Object.entries(window.terminals)) {
+                            console.log(`  Disposing terminal for ${id}`);
+                            term.dispose();
+                        }
+                        window.terminals = {};
+                    }
+                "#;
+                let _ = eval(cleanup_all_script);
+                
+                // Clear TTY attachments and buffers
+                self.tty_attached.clear();
+                self.tty_buffer.clear();
+                
                 self.selected_app = Some(uuid);
                 // Update URL
                 if let Some(window) = web_sys::window() {
@@ -343,8 +360,21 @@ impl Component for App {
             }
 
             Msg::StartApp(uuid) => {
-                // Clear terminal output before starting
+                // Dispose any existing terminal for this app before starting
+                let cleanup_script = format!(r#"
+                    if (window.terminals && window.terminals['{}']) {{
+                        console.log('🧹 Disposing terminal for {} before restart');
+                        window.terminals['{}'].dispose();
+                        delete window.terminals['{}'];
+                    }}
+                "#, uuid, uuid, uuid, uuid);
+                let _ = eval(&cleanup_script);
+                
+                // Clear terminal output and buffers before starting
                 self.terminal_outputs.remove(&uuid);
+                self.tty_buffer.remove(&uuid);
+                self.tty_attached.remove(&uuid);
+                
                 self.selected_app = Some(uuid);
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
