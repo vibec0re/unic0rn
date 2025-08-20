@@ -247,7 +247,7 @@ impl WasmRunner {
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime", 
-            DirPerms::READ | DirPerms::EXECUTE, FilePerms::READ | FilePerms::EXECUTE)
+            DirPerms::READ, FilePerms::READ)
             .map_err(|e| AppError::Internal(format!("Failed to mount runtime: {}", e)))?;
         wasi_builder.preopened_dir(temp_path, "/storage",
             DirPerms::READ, FilePerms::READ)
@@ -927,9 +927,9 @@ impl WasmRunner {
         wasi_builder.env("PYTHONDONTWRITEBYTECODE", "1");  // Don't try to write .pyc files in WASI
         wasi_builder.env("UCRN_STAGE", "main");
         
-        // Mount Python runtime directory with execute permissions for module loading
+        // Mount Python runtime directory (WASI doesn't have EXECUTE perms)
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime",
-            DirPerms::READ | DirPerms::EXECUTE, FilePerms::READ | FilePerms::EXECUTE)?;
+            DirPerms::READ, FilePerms::READ)?;
         
         // Mount app storage directory (read-write)
         if storage_dir.exists() {
