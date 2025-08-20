@@ -12,8 +12,11 @@ use std::task::{Context, Poll};
 /// Bidirectional pipe for interactive TTY communication with WASI apps
 #[derive(Clone)]
 pub struct InteractivePipe {
-    /// Buffer for stdin data from WebUI
+    /// Buffer for stdin data from WebUI (complete lines ready for Python)
     input_buffer: Arc<Mutex<VecDeque<u8>>>,
+    
+    /// Line buffer for accumulating input until newline
+    line_buffer: Arc<Mutex<Vec<u8>>>,
     
     /// Channel to send stdout/stderr data to WebUI
     output_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
@@ -36,6 +39,7 @@ impl InteractivePipe {
     ) -> Self {
         Self {
             input_buffer: Arc::new(Mutex::new(VecDeque::new())),
+            line_buffer: Arc::new(Mutex::new(Vec::new())),
             output_sender,
             app_uuid,
             input_notify: Arc::new(Notify::new()),
@@ -49,21 +53,58 @@ impl InteractivePipe {
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Pipe closed"));
         }
         
-        // Convert \r to \n for Python
-        let converted_data: Vec<u8> = data.iter().map(|&b| {
-            if b == 13 { 10 } else { b }  // Convert CR (13) to LF (10)
-        }).collect();
-        
-        {
-            let mut buffer = self.input_buffer.lock().unwrap();
-            buffer.extend(&converted_data);
-            tracing::info!("🔌 Added {} bytes to TTY input buffer: {:?} (as string: {:?}), total: {} bytes", 
-                converted_data.len(), converted_data, String::from_utf8_lossy(&converted_data), buffer.len());
+        // Process each byte
+        for &byte in data {
+            // Handle backspace (0x7F DEL or 0x08 BS)
+            if byte == 0x7F || byte == 0x08 {
+                let mut line_buf = self.line_buffer.lock().unwrap();
+                if !line_buf.is_empty() {
+                    // Remove last character from line buffer
+                    line_buf.pop();
+                    // Echo backspace sequence to UI: move back, space, move back
+                    let _ = self.output_sender.send((self.app_uuid, vec![0x08, b' ', 0x08]));
+                    tracing::debug!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
+                }
+            }
+            // Handle Enter/Return (CR or LF)
+            else if byte == 13 || byte == 10 {
+                let mut line_buf = self.line_buffer.lock().unwrap();
+                
+                // Add newline to complete the line
+                line_buf.push(b'\n');
+                
+                // Move complete line to input buffer for Python
+                {
+                    let mut input_buf = self.input_buffer.lock().unwrap();
+                    input_buf.extend(line_buf.iter());
+                    tracing::info!("↩️ Line complete: {:?} - sent to Python stdin", 
+                        String::from_utf8_lossy(&line_buf));
+                }
+                
+                // Clear line buffer for next line
+                line_buf.clear();
+                
+                // Echo newline to UI
+                let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
+                
+                // Wake any waiting readers
+                self.input_notify.notify_one();
+                tracing::info!("🔔 Notified waiting readers");
+            }
+            // Handle normal characters
+            else {
+                // Add to line buffer
+                let mut line_buf = self.line_buffer.lock().unwrap();
+                line_buf.push(byte);
+                
+                // Echo character back to UI immediately
+                let _ = self.output_sender.send((self.app_uuid, vec![byte]));
+                
+                tracing::debug!("📝 Added '{}' to line buffer, {} chars total", 
+                    byte as char, line_buf.len());
+            }
         }
         
-        // Wake any waiting readers
-        self.input_notify.notify_one();
-        tracing::info!("🔔 Notified waiting readers");
         Ok(())
     }
     
