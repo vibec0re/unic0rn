@@ -63,6 +63,7 @@ pub struct App {
     // TTY state
     tty_attached: Option<Uuid>,
     terminal_ref: NodeRef,
+    tty_buffer: std::collections::HashMap<Uuid, Vec<Vec<u8>>>, // Buffer TTY output until terminal ready
 }
 
 impl Component for App {
@@ -104,6 +105,7 @@ impl Component for App {
             app_metrics: std::collections::HashMap::new(),
             tty_attached: None,
             terminal_ref: NodeRef::default(),
+            tty_buffer: std::collections::HashMap::new(),
         }
     }
 
@@ -378,6 +380,8 @@ impl Component for App {
                         // Initialize xterm.js after DOM updates
                         let link = ctx.link().clone();
                         let uuid_for_input = uuid.clone();
+                        // Get any buffered data before the closure
+                        let buffered_data = self.tty_buffer.remove(&uuid);
                         gloo::timers::callback::Timeout::new(100, move || {
                             let terminal_id = format!("xterm-{}", uuid);
                             let init_script = format!(r#"
@@ -439,6 +443,22 @@ impl Component for App {
                             
                             let _ = eval(&init_script);
                             
+                            // Flush any buffered TTY output after terminal init
+                            if let Some(buffer_data) = buffered_data {
+                                web_sys::console::log_1(&format!("📤 Flushing {} buffered TTY messages for {}", buffer_data.len(), uuid).into());
+                                for data in buffer_data {
+                                    let encoded = base64::encode(&data);
+                                    let flush_script = format!(r#"
+                                        if (window.terminals && window.terminals['{}']) {{
+                                            const term = window.terminals['{}'];
+                                            const binaryString = atob('{}');
+                                            term.write(binaryString);
+                                        }}
+                                    "#, uuid, uuid, encoded);
+                                    let _ = eval(&flush_script);
+                                }
+                            }
+                            
                             // Set up input handler
                             let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
                                 if let Some(window) = web_sys::window() {
@@ -497,18 +517,34 @@ impl Component for App {
             }
 
             Msg::TTYOutputReceived(uuid, data) => {
-                // Write output to xterm.js terminal using base64 to preserve bytes
-                let encoded = base64::encode(&data);
-                let write_script = format!(r#"
-                    if (window.terminals && window.terminals['{}']) {{
-                        const term = window.terminals['{}'];
-                        // Decode base64 and write raw bytes
-                        const binaryString = atob('{}');
-                        term.write(binaryString);
-                    }}
-                "#, uuid, uuid, encoded);
+                // Check if terminal is ready
+                let terminal_ready = {
+                    let check_script = format!(r#"
+                        !!(window.terminals && window.terminals['{}'])
+                    "#, uuid);
+                    
+                    let result = eval(&check_script);
+                    result.as_bool().unwrap_or(false)
+                };
                 
-                let _ = eval(&write_script);
+                if terminal_ready {
+                    // Write output to xterm.js terminal using base64 to preserve bytes
+                    let encoded = base64::encode(&data);
+                    let write_script = format!(r#"
+                        if (window.terminals && window.terminals['{}']) {{
+                            const term = window.terminals['{}'];
+                            // Decode base64 and write raw bytes
+                            const binaryString = atob('{}');
+                            term.write(binaryString);
+                        }}
+                    "#, uuid, uuid, encoded);
+                    let _ = eval(&write_script);
+                } else {
+                    // Buffer the output until terminal is ready
+                    web_sys::console::log_1(&format!("📦 Buffering TTY output for {} ({} bytes)", uuid, data.len()).into());
+                    self.tty_buffer.entry(uuid).or_insert_with(Vec::new).push(data);
+                }
+                
                 false
             }
             
