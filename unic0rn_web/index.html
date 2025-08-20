@@ -278,7 +278,7 @@
                 rgba(0, 255, 65, 0.08) 4px
             );
             pointer-events: none;
-            opacity: 0.8;
+            opacity: 0.2;
             /* no animation for scanlines */
             mix-blend-mode: multiply;
         }
@@ -289,15 +289,15 @@
         @keyframes chromatic {
             0%, 100% {
                 text-shadow: 
-                    -0.5px 0 #ff00ff,
-                    0.5px 0 #00ffff,
-                    0 0 3px rgba(0, 255, 65, 0.5);
+                    -0.2px 0 rgba(255, 0, 255, 0.15),
+                    0.2px 0 rgba(0, 255, 255, 0.15),
+                    0 0 2px rgba(0, 255, 65, 0.2);
             }
             50% {
                 text-shadow: 
-                    -1px 0 #ff00ff,
-                    1px 0 #00ffff,
-                    0 0 5px rgba(0, 255, 65, 0.7);
+                    -0.3px 0 rgba(255, 0, 255, 0.2),
+                    0.3px 0 rgba(0, 255, 255, 0.2),
+                    0 0 3px rgba(0, 255, 65, 0.25);
             }
         }
         
@@ -335,13 +335,13 @@
             100% { background-position: 0% 50%; }
         }
         
-        /* NOVA TEXT GLOW with CHROMATIC ABERRATION */
+        /* NOVA TEXT GLOW with subtle CHROMATIC ABERRATION */
         .xterm .xterm-rows > div {
             text-shadow: 
-                -0.5px 0 rgba(255, 0, 255, 0.5),
-                0.5px 0 rgba(0, 255, 255, 0.5),
-                0 0 2px rgba(0, 255, 65, 0.3),
-                0 0 4px rgba(0, 255, 65, 0.15);
+                -0.2px 0 rgba(255, 0, 255, 0.15),
+                0.2px 0 rgba(0, 255, 255, 0.15),
+                0 0 2px rgba(0, 255, 65, 0.2),
+                0 0 3px rgba(0, 255, 65, 0.1);
             font-variant-ligatures: normal;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
@@ -391,17 +391,7 @@
             animation: nova-pulse 12s ease-in-out infinite, nova-flicker 30s linear infinite;
         }
         
-        /* RGB SPLIT ON HOVER */
-        .terminal-container:hover .xterm {
-            animation: rgb-split 0.1s ease-in-out;
-        }
-        
-        @keyframes rgb-split {
-            0%, 100% { filter: none; }
-            25% { filter: drop-shadow(-2px 0 red) drop-shadow(2px 0 cyan); }
-            50% { filter: drop-shadow(-1px 0 red) drop-shadow(1px 0 cyan); }
-            75% { filter: drop-shadow(-3px 0 red) drop-shadow(3px 0 cyan); }
-        }
+        /* No RGB split on hover - removed */
         
         /* PHOSPHOR BURN-IN EFFECT */
         .xterm::after {
@@ -419,12 +409,7 @@
                 rgba(0, 255, 65, 0.02) 4px
             );
             pointer-events: none;
-            animation: phosphor-flicker 3s linear infinite;
-        }
-        
-        @keyframes phosphor-flicker {
-            0%, 100% { opacity: 0.05; }
-            50% { opacity: 0.08; }
+            opacity: 0.03;
         }
         
         /* PHOSPHOR BLOOM EFFECT */
