@@ -360,6 +360,15 @@ impl Component for App {
                     .send_message(Msg::SendMessage(ClientMessage::StartApp { uuid }));
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
+                
+                // Auto-attach TTY after starting
+                gloo::timers::callback::Timeout::new(500, {
+                    let link = ctx.link().clone();
+                    move || {
+                        link.send_message(Msg::AttachTTY(uuid));
+                    }
+                }).forget();
+                
                 true
             }
 
@@ -952,33 +961,9 @@ impl App {
         }
     }
 
-    fn render_terminal_full(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
-        let output = self.terminal_outputs.get(uuid);
-        let terminal_id = format!("terminal-{}", uuid);
-
-        html! {
-            <div style="flex: 1; display: flex; flex-direction: column; background: black; color: var(--matrix-green); font-family: monospace; overflow: hidden;">
-                <div id={terminal_id.clone()} style="padding: 1rem; flex: 1; overflow-y: auto;">
-                    {if let Some(lines) = output {
-                        html! {
-                            <>
-                                {for lines.iter().map(|line| html! {
-                                    <div style="white-space: pre-wrap; margin-bottom: 0.25rem;">{line}</div>
-                                })}
-                                <span class="cursor"></span>
-                            </>
-                        }
-                    } else {
-                        html! {
-                            <div style="color: var(--text-muted);">
-                                {"Waiting for output..."}
-                                <span class="cursor"></span>
-                            </div>
-                        }
-                    }}
-                </div>
-            </div>
-        }
+    fn render_terminal_full(&self, ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        // Always render TTY terminal view
+        self.render_tty_terminal(ctx, uuid)
     }
 
     fn render_controls(&self, ctx: &Context<Self>, app: &AppInfo) -> Html {
@@ -1015,7 +1000,6 @@ impl App {
                                     onclick={ctx.link().callback(move |_| Msg::AttachTTY(uuid))}
                                     class="cyber-btn"
                                     style="text-align: left; padding-left: 1rem; color: var(--matrix-green);"
-                                    disabled={!is_running}
                                 >
                                     {"[>_] TTY"}
                                 </button>
