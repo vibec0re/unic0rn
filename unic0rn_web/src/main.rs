@@ -433,7 +433,8 @@ impl Component for App {
                 let uuid_for_input = uuid.clone();
                 // Get any buffered data before the closure
                 let buffered_data = self.tty_buffer.remove(&uuid);
-                gloo::timers::callback::Timeout::new(100, move || {
+                // Small delay needed for DOM to be ready
+                gloo::timers::callback::Timeout::new(50, move || {
                             let terminal_id = format!("xterm-{}", uuid);
                             let init_script = format!(r#"
                                 if (!window.terminals) {{

@@ -29,9 +29,10 @@ def main():
     except ImportError:
         print("ℹ️ Tab completion not available (readline missing)")
     
-    # Keep locals for the session - merge with globals for proper import handling
-    import builtins
-    local_vars = {'__builtins__': builtins}
+    # Use a proper globals dict that can handle imports
+    # Start with current globals and update as we go
+    repl_globals = globals().copy()
+    repl_locals = {}
     
     # Simple REPL loop
     while True:
@@ -46,26 +47,27 @@ def main():
             # Handle special tab case for showing variables
             if line.strip() == '\t' or line.strip().endswith('\t'):
                 # Show available variables when just tab is pressed
-                if local_vars:
-                    # Filter out builtins for cleaner display
-                    vars_to_show = [k for k in local_vars.keys() if not k.startswith('__')]
-                    if vars_to_show:
-                        print("Available variables:", ', '.join(vars_to_show))
-                    else:
-                        print("No variables defined yet")
+                all_vars = {**repl_globals, **repl_locals}
+                vars_to_show = [k for k in all_vars.keys() if not k.startswith('__') and k not in globals()]
+                if vars_to_show:
+                    print("Available variables:", ', '.join(vars_to_show))
                 else:
                     print("No variables defined yet")
                 continue
                 
             # Try to evaluate as expression first
             try:
-                result = eval(line, local_vars, local_vars)
+                result = eval(line, repl_globals, repl_locals)
                 if result is not None:
                     print(result)
             except:
                 # If eval fails, try exec for statements
                 try:
-                    exec(line, local_vars, local_vars)
+                    exec(line, repl_globals, repl_locals)
+                    # For import statements, update globals
+                    if line.strip().startswith('import ') or line.strip().startswith('from '):
+                        # Update our globals with any new imports
+                        repl_globals.update(repl_locals)
                 except Exception as e:
                     print(f"Error: {e}")
                     

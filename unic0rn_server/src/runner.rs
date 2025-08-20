@@ -1159,11 +1159,17 @@ impl WasmRunner {
                 // Update the output sender in the pipe
                 pipe.update_output_sender(output_tx.clone());
                 
-                // Replay terminal history immediately
+                // Replay terminal history with small delay for terminal readiness
                 let history_size = pipe.get_output_history().len();
                 if history_size > 0 {
-                    tracing::info!("📼 Replaying {} bytes of TTY history immediately", history_size);
-                    pipe.replay_to(&output_tx);
+                    let pipe_clone = pipe.clone();
+                    let output_tx_clone = output_tx.clone();
+                    tokio::spawn(async move {
+                        // Small delay for terminal to be ready
+                        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+                        tracing::info!("📼 Replaying {} bytes of TTY history", history_size);
+                        pipe_clone.replay_to(&output_tx_clone);
+                    });
                 }
                 
                 tracing::info!("✅ Updated TTY output channel for app {} (history replay scheduled)", uuid);
