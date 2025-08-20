@@ -202,7 +202,7 @@
                 0 0 27px rgba(0, 255, 255, 0.07),
                 0 0 40px rgba(255, 0, 255, 0.03),
                 inset 0 0 10px rgba(0, 255, 65, 0.03);
-            animation: nova-pulse 4s ease-in-out infinite;
+            animation: nova-pulse 12s ease-in-out infinite;
         }
         
         @keyframes nova-pulse {
@@ -241,7 +241,7 @@
         .xterm-cursor-layer {
             color: var(--matrix-green) !important;
             filter: drop-shadow(0 0 3px var(--matrix-green));
-            animation: cursor-glow 1s ease-in-out infinite;
+            animation: cursor-glow 3s ease-in-out infinite;
         }
         
         @keyframes cursor-glow {
@@ -279,14 +279,11 @@
             );
             pointer-events: none;
             opacity: 0.8;
-            animation: scanlines 8s linear infinite;
+            /* no animation for scanlines */
             mix-blend-mode: multiply;
         }
         
-        @keyframes scanlines {
-            0% { transform: translateY(0); }
-            100% { transform: translateY(8px); }
-        }
+        /* scanlines static - no movement */
         
         /* CHROMATIC ABERRATION */
         @keyframes chromatic {
@@ -324,7 +321,7 @@
                 rgba(255, 0, 0, 0.1)
             );
             background-size: 400% 400%;
-            animation: spectrum-shift 6s ease infinite;
+            animation: spectrum-shift 20s ease infinite;
             z-index: -1;
             filter: blur(30px);
             opacity: 0.4;
@@ -348,7 +345,7 @@
             font-variant-ligatures: normal;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
-            animation: chromatic 4s ease-in-out infinite;
+            animation: chromatic 15s ease-in-out infinite;
         }
         
         /* Stylized terminal text */
@@ -391,7 +388,7 @@
         }
         
         .terminal-container {
-            animation: nova-pulse 4s ease-in-out infinite, nova-flicker 10s linear infinite;
+            animation: nova-pulse 12s ease-in-out infinite, nova-flicker 30s linear infinite;
         }
         
         /* RGB SPLIT ON HOVER */
@@ -422,7 +419,7 @@
                 rgba(0, 255, 65, 0.02) 4px
             );
             pointer-events: none;
-            animation: phosphor-flicker 0.5s linear infinite;
+            animation: phosphor-flicker 3s linear infinite;
         }
         
         @keyframes phosphor-flicker {
@@ -465,7 +462,7 @@
             background-size: 50px 50px;
             pointer-events: none;
             z-index: 1;
-            animation: grid-move 10s linear infinite;
+            animation: grid-move 60s linear infinite;
         }
         
         @keyframes grid-move {
@@ -503,7 +500,7 @@
             pointer-events: none;
             z-index: 2;
             mix-blend-mode: screen;
-            animation: static-noise 0.2s steps(10) infinite;
+            animation: static-noise 2s steps(10) infinite;
         }
     </style>
 </head>
