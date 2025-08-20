@@ -46,7 +46,7 @@ impl From<AppManifest> for AppAbout {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum RuntimeType {
     WasmModule,      // Direct WASM P1 module
     WasmComponent,   // WASI P2 Component

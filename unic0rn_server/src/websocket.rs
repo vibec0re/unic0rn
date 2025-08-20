@@ -201,6 +201,20 @@ async fn handle_client_message(
                         .await
                         .insert(app.metadata.uuid, app.output_history.len());
 
+                    // Auto re-attach TTY for interactive Python apps on reload
+                    if app.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
+                        let is_interactive = app.metadata.script_name
+                            .as_ref()
+                            .map(|name| name.contains("repl") || name.contains("interactive"))
+                            .unwrap_or(false);
+                        
+                        if is_interactive && state.runner.has_tty(app.metadata.uuid).await {
+                            tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on reload", app.metadata.uuid);
+                            tty_subscriptions.insert(app.metadata.uuid);
+                            let _ = tx.send(ServerMessage::TTYAttached { uuid: app.metadata.uuid }).await;
+                        }
+                    }
+
                     // Send existing output history
                     if !app.output_history.is_empty() {
                         for output_line in &app.output_history {
@@ -436,6 +450,20 @@ async fn handle_client_message(
                         .write()
                         .await
                         .insert(uuid, app_info.output_history.len());
+
+                    // Auto re-attach TTY for interactive Python apps
+                    if app_info.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
+                        let is_interactive = app_info.metadata.script_name
+                            .as_ref()
+                            .map(|name| name.contains("repl") || name.contains("interactive"))
+                            .unwrap_or(false);
+                        
+                        if is_interactive && state.runner.has_tty(uuid).await {
+                            tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on subscribe", uuid);
+                            tty_subscriptions.insert(uuid);
+                            let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+                        }
+                    }
 
                     // Send existing output history for running apps
                     for output_line in &app_info.output_history {
