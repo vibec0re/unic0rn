@@ -29,10 +29,14 @@ def main():
     except ImportError:
         print("ℹ️ Tab completion not available (readline missing)")
     
-    # Use a proper globals dict that can handle imports
-    # Start with current globals and update as we go
-    repl_globals = globals().copy()
-    repl_locals = {}
+    # Use a single namespace for both globals and locals
+    # This ensures imports work correctly
+    namespace = {}
+    
+    # Add built-in functions
+    import builtins
+    namespace['__builtins__'] = builtins
+    namespace['__name__'] = '__main__'
     
     # Simple REPL loop
     while True:
@@ -47,8 +51,7 @@ def main():
             # Handle special tab case for showing variables
             if line.strip() == '\t' or line.strip().endswith('\t'):
                 # Show available variables when just tab is pressed
-                all_vars = {**repl_globals, **repl_locals}
-                vars_to_show = [k for k in all_vars.keys() if not k.startswith('__') and k not in globals()]
+                vars_to_show = [k for k in namespace.keys() if not k.startswith('__')]
                 if vars_to_show:
                     print("Available variables:", ', '.join(vars_to_show))
                 else:
@@ -57,17 +60,13 @@ def main():
                 
             # Try to evaluate as expression first
             try:
-                result = eval(line, repl_globals, repl_locals)
+                result = eval(line, namespace)
                 if result is not None:
                     print(result)
             except:
                 # If eval fails, try exec for statements
                 try:
-                    exec(line, repl_globals, repl_locals)
-                    # For import statements, update globals
-                    if line.strip().startswith('import ') or line.strip().startswith('from '):
-                        # Update our globals with any new imports
-                        repl_globals.update(repl_locals)
+                    exec(line, namespace)
                 except Exception as e:
                     print(f"Error: {e}")
                     
