@@ -1,0 +1,38 @@
+ð Running: test_import_debug.py
+ð Python Import Debug
+Python: 3.13.0 (tags/v3.13.0-dirty:60403a5, Oct  7 2024, 18:25:15) [Clang 18.1.2-wasi-sdk (https://github.com/llvm/llvm-project 26a1d6601d727a96f43
+--------------------------------------------------
+
+ð Can we read module files?
+â
+ Can read /runtime/lib/python3.13/json/__init__.py
+   First 100 chars: r"""JSON (JavaScript Object Notation) <https://json.org> is a subset of
+JavaScript syntax (ECMA-262 
+
+ð§ Import machinery:
+__import__: <built-in function __import__>
+sys.meta_path: [<class '_frozen_importlib.BuiltinImporter'>, <class '_frozen_importlib.FrozenImporter'>, <class '_frozen_importlib_external.PathFinder'>]
+sys.path_importer_cache: ['/runtime/lib/python3.13', '/runtime/lib/python3.13/encodings', '/runtime']...
+
+ð¦ Attempting import json with traceback:
+Module spec for 'json': ModuleSpec(name='json', loader=<_frozen_importlib_external.SourceFileLoader object at 0xcd85b0>, origin='/runtime/lib/python3.13/json/__init__.py', submodule_search_locations=['/runtime/lib/python3.13/json'])
+  Origin: /runtime/lib/python3.13/json/__init__.py
+  Loader: <_frozen_importlib_external.SourceFileLoader object at 0xcd85b0>
+  Created module: <module 'json' from '/runtime/lib/python3.13/json/__init__.py'>
+  â
+ Module loaded: <module 'json' from '/runtime/lib/python3.13/json/__init__.py'>
+  Added to sys.modules
+  Test: json.dumps([1,2,3]) = [1, 2, 3]
+
+ðï¸ Namespace test:
+exec() globals after import: ['__builtins__']
+exec() locals after import: ['json']
+â
+ json found in locals: <module 'json' from '/runtime/lib/python3.13/json/__init__.py'>
+
+==================================================
+Debug complete!
+â
+ Completed!
+
+

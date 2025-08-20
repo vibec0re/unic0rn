@@ -29,16 +29,7 @@ def main():
     except ImportError:
         print("ℹ️ Tab completion not available (readline missing)")
     
-    # Use a single namespace for both globals and locals
-    # This ensures imports work correctly
-    namespace = {}
-    
-    # Add built-in functions
-    import builtins
-    namespace['__builtins__'] = builtins
-    namespace['__name__'] = '__main__'
-    
-    # Simple REPL loop
+    # Simple REPL loop - use actual globals() to ensure imports work
     while True:
         try:
             # Show prompt
@@ -51,7 +42,8 @@ def main():
             # Handle special tab case for showing variables
             if line.strip() == '\t' or line.strip().endswith('\t'):
                 # Show available variables when just tab is pressed
-                vars_to_show = [k for k in namespace.keys() if not k.startswith('__')]
+                g = globals()
+                vars_to_show = [k for k in g.keys() if not k.startswith('__') and not k.startswith('main')]
                 if vars_to_show:
                     print("Available variables:", ', '.join(vars_to_show))
                 else:
@@ -60,13 +52,13 @@ def main():
                 
             # Try to evaluate as expression first
             try:
-                result = eval(line, namespace)
+                result = eval(line, globals(), globals())
                 if result is not None:
                     print(result)
             except:
                 # If eval fails, try exec for statements
                 try:
-                    exec(line, namespace)
+                    exec(line, globals(), globals())
                 except Exception as e:
                     print(f"Error: {e}")
                     
