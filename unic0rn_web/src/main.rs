@@ -43,6 +43,7 @@ pub enum Msg {
     // TTY operations
     AttachTTY(Uuid),
     DetachTTY(Uuid),
+    InitTerminal(Uuid),
     TTYInput(Uuid, Vec<u8>),
     TTYOutputReceived(Uuid, Vec<u8>),
 }
@@ -269,6 +270,16 @@ impl Component for App {
                     ServerMessage::TTYAttached { uuid } => {
                         web_sys::console::log_1(&format!("🔌 TTY attached to {}", uuid).into());
                         self.tty_attached = Some(uuid);
+                        
+                        // If this is the selected app, initialize the terminal
+                        if self.selected_app == Some(uuid) {
+                            web_sys::console::log_1(&format!("🖥️ Initializing terminal for auto-attached TTY {}", uuid).into());
+                            // Trigger terminal initialization after a short delay for DOM
+                            let link = ctx.link().clone();
+                            gloo::timers::callback::Timeout::new(200, move || {
+                                link.send_message(Msg::InitTerminal(uuid));
+                            }).forget();
+                        }
                     }
                     ServerMessage::TTYDetached { uuid } => {
                         web_sys::console::log_1(&format!("🔌 TTY detached from {}", uuid).into());
@@ -377,12 +388,20 @@ impl Component for App {
                         let _ = ws.send_with_u8_array(&data);
                         web_sys::console::log_1(&format!("🔌 Attaching TTY to {}", uuid).into());
                         
-                        // Initialize xterm.js after DOM updates
-                        let link = ctx.link().clone();
-                        let uuid_for_input = uuid.clone();
-                        // Get any buffered data before the closure
-                        let buffered_data = self.tty_buffer.remove(&uuid);
-                        gloo::timers::callback::Timeout::new(100, move || {
+                        // Initialize terminal after TTY is attached
+                        ctx.link().send_message(Msg::InitTerminal(uuid));
+                    }
+                }
+                false
+            }
+            
+            Msg::InitTerminal(uuid) => {
+                // Initialize xterm.js terminal
+                let link = ctx.link().clone();
+                let uuid_for_input = uuid.clone();
+                // Get any buffered data before the closure
+                let buffered_data = self.tty_buffer.remove(&uuid);
+                gloo::timers::callback::Timeout::new(100, move || {
                             let terminal_id = format!("xterm-{}", uuid);
                             let init_script = format!(r#"
                                 if (!window.terminals) {{
@@ -477,8 +496,6 @@ impl Component for App {
                             }
                             closure.forget();
                         }).forget();
-                    }
-                }
                 false
             }
 
