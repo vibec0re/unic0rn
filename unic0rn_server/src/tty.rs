@@ -68,18 +68,32 @@ impl InteractivePipe {
                     tracing::info!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
                 }
             }
-            // Handle Tab - pass through immediately for Python indentation
+            // Handle Tab - special handling for tab completion
             else if byte == b'\t' {
-                // Tab is important for Python REPL indentation - send it immediately
-                let mut input_buf = self.input_buffer.lock().unwrap();
-                input_buf.push_back(b'\t');
+                let mut line_buf = self.line_buffer.lock().unwrap();
                 
-                // Echo tab to UI (usually moves cursor 4-8 spaces)
-                let _ = self.output_sender.send((self.app_uuid, vec![b'\t']));
-                
-                // Wake readers immediately for tab
-                self.input_notify.notify_one();
-                tracing::info!("↹ Tab sent directly to Python for indentation");
+                // If line buffer has content, send it with tab for completion
+                if !line_buf.is_empty() {
+                    // Add tab to trigger completion
+                    line_buf.push(b'\t');
+                    
+                    // Send to Python without newline - let Python handle tab completion
+                    let mut input_buf = self.input_buffer.lock().unwrap();
+                    input_buf.extend(line_buf.iter());
+                    
+                    tracing::info!("↹ Tab completion request: {:?}", 
+                        String::from_utf8_lossy(&line_buf));
+                    
+                    // Don't clear line buffer - Python might send back completion
+                    
+                    // Wake readers
+                    self.input_notify.notify_one();
+                } else {
+                    // Empty tab - just indent
+                    line_buf.push(b'\t');
+                    // Echo spaces for visual indent (4 spaces)
+                    let _ = self.output_sender.send((self.app_uuid, vec![b' ', b' ', b' ', b' ']));
+                }
             }
             // Handle Enter/Return (CR or LF)
             else if byte == 13 || byte == 10 {

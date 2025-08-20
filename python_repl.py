@@ -20,6 +20,18 @@ def main():
     print("Type 'exit()' or Ctrl-D to quit")
     print("-" * 40)
     
+    # Try to enable tab completion
+    try:
+        import readline
+        import rlcompleter
+        readline.parse_and_bind("tab: complete")
+        print("✨ Tab completion enabled!")
+    except ImportError:
+        print("ℹ️ Tab completion not available (readline missing)")
+    
+    # Keep locals for the session
+    local_vars = {}
+    
     # Simple REPL loop
     while True:
         try:
@@ -29,16 +41,25 @@ def main():
             if line == "exit()":
                 print("Goodbye!")
                 break
+            
+            # Handle special tab case for showing variables
+            if line.strip() == '\t' or line.strip().endswith('\t'):
+                # Show available variables when just tab is pressed
+                if local_vars:
+                    print("Available variables:", ', '.join(local_vars.keys()))
+                else:
+                    print("No variables defined yet")
+                continue
                 
             # Try to evaluate as expression first
             try:
-                result = eval(line)
+                result = eval(line, globals(), local_vars)
                 if result is not None:
                     print(result)
             except:
                 # If eval fails, try exec for statements
                 try:
-                    exec(line)
+                    exec(line, globals(), local_vars)
                 except Exception as e:
                     print(f"Error: {e}")
                     
