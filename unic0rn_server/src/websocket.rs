@@ -283,24 +283,19 @@ async fn handle_client_message(
 
             let storage_dir = state.repository.storage_dir(uuid);
             
+            // Auto-attach TTY for ALL apps (any app might need input!)
+            if !tty_subscriptions.contains(&uuid) {
+                tracing::info!("🔌 Auto-attaching TTY for app {} (ALL apps get TTY now!)", uuid);
+                tty_subscriptions.insert(uuid);
+                let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+            }
+            
+            // TTY is always attached now
+            let tty_tx = Some(tty_output_tx.clone());
+            
             // Start based on runtime type
             let start_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
-                    // Auto-attach TTY for ALL Python apps (they might use input())
-                    if !tty_subscriptions.contains(&uuid) {
-                        tracing::info!("🔌 Auto-attaching TTY for Python app {} (ALL Python apps get TTY now!)", uuid);
-                        tty_subscriptions.insert(uuid);
-                        let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
-                    }
-                    
-                    // For Python apps, start with Python runtime
-                    // Check if TTY is attached for this app
-                    let tty_tx = if tty_subscriptions.contains(&uuid) {
-                        Some(tty_output_tx.clone())
-                    } else {
-                        None
-                    };
-                    
                     state
                         .runner
                         .start_python_app(
@@ -317,13 +312,6 @@ async fn handle_client_message(
                     // For WASM apps, get the WASM bytes
                     match state.repository.get_wasm(uuid).await {
                         Ok(wasm) => {
-                            // Check if TTY is attached for this app
-                            let tty_tx = if tty_subscriptions.contains(&uuid) {
-                                Some(tty_output_tx.clone())
-                            } else {
-                                None
-                            };
-                            
                             state
                                 .runner
                                 .start_app(
@@ -608,24 +596,19 @@ async fn handle_client_message(
 
             let storage_dir = state.repository.storage_dir(uuid);
             
+            // Auto-attach TTY for ALL apps on restart
+            if !tty_subscriptions.contains(&uuid) {
+                tracing::info!("🔌 Auto-attaching TTY for app {} on restart (ALL apps get TTY!)", uuid);
+                tty_subscriptions.insert(uuid);
+                let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+            }
+            
+            // TTY is always attached now
+            let tty_tx = Some(tty_output_tx.clone());
+            
             // Restart based on runtime type
             let restart_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
-                    // Auto-attach TTY for ALL Python apps (they might use input())
-                    if !tty_subscriptions.contains(&uuid) {
-                        tracing::info!("🔌 Auto-attaching TTY for Python app {} (ALL Python apps get TTY now!)", uuid);
-                        tty_subscriptions.insert(uuid);
-                        let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
-                    }
-                    
-                    // For Python apps, restart with Python runtime
-                    // Check if TTY is attached for this app
-                    let tty_tx = if tty_subscriptions.contains(&uuid) {
-                        Some(tty_output_tx.clone())
-                    } else {
-                        None
-                    };
-                    
                     state
                         .runner
                         .start_python_app(
@@ -642,12 +625,6 @@ async fn handle_client_message(
                     // For WASM apps, get the WASM bytes
                     match state.repository.get_wasm(uuid).await {
                         Ok(wasm) => {
-                            // Check if TTY is attached for this app
-                            let tty_tx = if tty_subscriptions.contains(&uuid) {
-                                Some(tty_output_tx.clone())
-                            } else {
-                                None
-                            };
                             
                             state
                                 .runner
