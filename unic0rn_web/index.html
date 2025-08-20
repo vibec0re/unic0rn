@@ -188,7 +188,7 @@
             100% { transform: rotate(360deg); }
         }
         
-        /* XTerm.js custom styling */
+        /* XTerm.js custom styling - NOVA GLOW EFFECTS */
         .terminal-container {
             background: var(--void-black);
             border: 1px solid var(--grid-lines);
@@ -196,31 +196,63 @@
             height: 100%;
             position: relative;
             box-shadow: 
-                0 0 20px rgba(0, 255, 65, 0.1),
-                inset 0 0 20px rgba(0, 255, 65, 0.05);
+                0 0 40px rgba(0, 255, 65, 0.3),
+                0 0 80px rgba(0, 255, 255, 0.2),
+                0 0 120px rgba(255, 0, 255, 0.1),
+                inset 0 0 30px rgba(0, 255, 65, 0.1);
+            animation: nova-pulse 4s ease-in-out infinite;
+        }
+        
+        @keyframes nova-pulse {
+            0%, 100% {
+                box-shadow: 
+                    0 0 40px rgba(0, 255, 65, 0.3),
+                    0 0 80px rgba(0, 255, 255, 0.2),
+                    0 0 120px rgba(255, 0, 255, 0.1),
+                    inset 0 0 30px rgba(0, 255, 65, 0.1);
+            }
+            50% {
+                box-shadow: 
+                    0 0 60px rgba(0, 255, 65, 0.5),
+                    0 0 100px rgba(0, 255, 255, 0.3),
+                    0 0 140px rgba(255, 0, 255, 0.2),
+                    inset 0 0 40px rgba(0, 255, 65, 0.2);
+            }
         }
         
         .terminal-container::before {
             content: "";
             position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
             background: linear-gradient(
-                180deg,
-                rgba(0, 255, 65, 0.03) 0%,
-                transparent 20%,
-                transparent 80%,
-                rgba(0, 255, 65, 0.03) 100%
+                45deg,
+                rgba(0, 255, 65, 0.4),
+                rgba(0, 255, 255, 0.4),
+                rgba(255, 0, 255, 0.4),
+                rgba(255, 255, 0, 0.4),
+                rgba(0, 255, 65, 0.4)
             );
-            pointer-events: none;
+            background-size: 400% 400%;
+            animation: nova-gradient 10s ease infinite;
+            z-index: -1;
+            filter: blur(20px);
+            opacity: 0.7;
+        }
+        
+        @keyframes nova-gradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
         }
         
         .xterm {
             padding: 8px;
             height: 100%;
             font-feature-settings: "liga" on, "calt" on; /* Enable ligatures */
+            filter: contrast(1.1) brightness(1.05);
         }
         
         .xterm .xterm-viewport {
@@ -233,14 +265,25 @@
         
         .xterm-cursor-layer {
             color: var(--matrix-green) !important;
+            filter: drop-shadow(0 0 8px var(--matrix-green));
+            animation: cursor-glow 1s ease-in-out infinite;
         }
         
-        /* Glowing text effect for certain characters */
+        @keyframes cursor-glow {
+            0%, 100% { filter: drop-shadow(0 0 8px var(--matrix-green)); }
+            50% { filter: drop-shadow(0 0 16px var(--matrix-green)); }
+        }
+        
+        /* Glowing text effect - NOVA ENHANCED */
         .xterm .xterm-bold {
-            text-shadow: 0 0 3px currentColor;
+            text-shadow: 
+                0 0 5px currentColor,
+                0 0 10px currentColor,
+                0 0 15px rgba(0, 255, 65, 0.5);
+            filter: brightness(1.3);
         }
         
-        /* CRT effect overlay */
+        /* Enhanced CRT effect with scanlines */
         .terminal-container::after {
             content: "";
             position: absolute;
@@ -257,6 +300,80 @@
             );
             pointer-events: none;
             opacity: 0.1;
+            animation: scanlines 8s linear infinite;
+        }
+        
+        @keyframes scanlines {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(10px); }
+        }
+        
+        /* NOVA TEXT GLOW - Make all terminal text glow */
+        .xterm .xterm-rows > div {
+            text-shadow: 
+                0 0 2px rgba(0, 255, 65, 0.8),
+                0 0 4px rgba(0, 255, 65, 0.6),
+                0 0 6px rgba(0, 255, 65, 0.4),
+                0 0 8px rgba(0, 255, 65, 0.2);
+        }
+        
+        /* Extra glow for bright colors */
+        .xterm .xterm-fg-brgreen {
+            text-shadow: 
+                0 0 5px #33FF00,
+                0 0 10px #33FF00,
+                0 0 15px #33FF00,
+                0 0 20px rgba(51, 255, 0, 0.5) !important;
+        }
+        
+        .xterm .xterm-fg-brcyan {
+            text-shadow: 
+                0 0 5px #00FFFF,
+                0 0 10px #00FFFF,
+                0 0 15px #00FFFF,
+                0 0 20px rgba(0, 255, 255, 0.5) !important;
+        }
+        
+        /* NOVA FLICKER EFFECT */
+        @keyframes nova-flicker {
+            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+                opacity: 1;
+                filter: brightness(1) contrast(1);
+            }
+            20%, 24%, 55% {
+                opacity: 0.95;
+                filter: brightness(1.2) contrast(1.1);
+            }
+            22% {
+                opacity: 0.98;
+                filter: brightness(0.9) contrast(0.95);
+            }
+        }
+        
+        .terminal-container {
+            animation: nova-pulse 4s ease-in-out infinite, nova-flicker 10s linear infinite;
+        }
+        
+        /* PHOSPHOR BLOOM EFFECT */
+        .xterm {
+            position: relative;
+        }
+        
+        .xterm::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(
+                ellipse at center,
+                transparent 0%,
+                rgba(0, 255, 65, 0.02) 50%,
+                rgba(0, 255, 65, 0.05) 100%
+            );
+            pointer-events: none;
+            mix-blend-mode: screen;
         }
     </style>
 </head>
