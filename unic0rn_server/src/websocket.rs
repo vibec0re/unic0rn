@@ -209,7 +209,7 @@ async fn handle_client_message(
                     if app.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
                         let is_interactive = app.metadata.script_name
                             .as_ref()
-                            .map(|name| name.contains("repl") || name.contains("interactive"))
+                            .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
                             .unwrap_or(false);
                         
                         if is_interactive && state.runner.has_tty(app.metadata.uuid).await {
@@ -360,6 +360,26 @@ async fn handle_client_message(
                         },
                     );
                     let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
+                    
+                    // Auto-attach TTY for interactive Python apps when they start
+                    if let Ok(app_info) = state.repository.get_app(uuid).await {
+                        if app_info.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
+                            let is_interactive = app_info.metadata.script_name
+                                .as_ref()
+                                .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
+                                .unwrap_or(false);
+                            
+                            if is_interactive && !tty_subscriptions.contains(&uuid) {
+                                tracing::info!("🔌 Auto-attaching TTY for interactive Python app {} on start", uuid);
+                                tty_subscriptions.insert(uuid);
+                                if let Ok(output) = state.runner.attach_tty(uuid, tty_output_tx.clone()).await {
+                                    if !output.is_empty() {
+                                        let _ = tx.send(ServerMessage::TTYOutput { uuid, data: output }).await;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Err(e) => {
                     let _ = tx
@@ -465,7 +485,7 @@ async fn handle_client_message(
                     if app_info.metadata.runtime_type == unic0rn_data::RuntimeType::PythonScript {
                         let is_interactive = app_info.metadata.script_name
                             .as_ref()
-                            .map(|name| name.contains("repl") || name.contains("interactive"))
+                            .map(|name| name.contains("repl") || name.contains("interactive") || name.contains("shell"))
                             .unwrap_or(false);
                         
                         if is_interactive && state.runner.has_tty(uuid).await {
