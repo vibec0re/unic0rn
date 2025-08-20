@@ -471,12 +471,20 @@ impl Component for App {
                                             cursor: '#00FF41',
                                             cursorAccent: '#0A0A0A',
                                             selection: 'rgba(0, 255, 65, 0.3)',
+                                            brightGreen: '#33FF00',
+                                            brightCyan: '#00FFFF',
                                         }},
-                                        fontFamily: 'JetBrains Mono, monospace',
+                                        fontFamily: '"Fira Code", "JetBrains Mono", "Source Code Pro", monospace',
                                         fontSize: 14,
+                                        fontWeight: '500',
+                                        fontWeightBold: '700',
+                                        letterSpacing: 0,
+                                        lineHeight: 1.2,
                                         cursorBlink: true,
                                         cursorStyle: 'block',
                                         convertEol: true,  // Convert \\n to \\r\\n
+                                        allowProposedApi: true,  // Enable proposed APIs
+                                        unicode11: true,  // Full Unicode 11 support
                                     }});
                                     
                                     // Open terminal in element

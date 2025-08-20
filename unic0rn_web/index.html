@@ -9,7 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
     <link data-trunk rel="rust" />
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Fira+Code:wght@400;500;600&family=Source+Code+Pro:wght@400;600&display=swap');
         
         :root {
             --cyber-pink: #FF007F;
@@ -195,11 +195,32 @@
             padding: 8px;
             height: 100%;
             position: relative;
+            box-shadow: 
+                0 0 20px rgba(0, 255, 65, 0.1),
+                inset 0 0 20px rgba(0, 255, 65, 0.05);
+        }
+        
+        .terminal-container::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(
+                180deg,
+                rgba(0, 255, 65, 0.03) 0%,
+                transparent 20%,
+                transparent 80%,
+                rgba(0, 255, 65, 0.03) 100%
+            );
+            pointer-events: none;
         }
         
         .xterm {
             padding: 8px;
             height: 100%;
+            font-feature-settings: "liga" on, "calt" on; /* Enable ligatures */
         }
         
         .xterm .xterm-viewport {
@@ -212,6 +233,30 @@
         
         .xterm-cursor-layer {
             color: var(--matrix-green) !important;
+        }
+        
+        /* Glowing text effect for certain characters */
+        .xterm .xterm-bold {
+            text-shadow: 0 0 3px currentColor;
+        }
+        
+        /* CRT effect overlay */
+        .terminal-container::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0, 255, 65, 0.03) 2px,
+                rgba(0, 255, 65, 0.03) 4px
+            );
+            pointer-events: none;
+            opacity: 0.1;
         }
     </style>
 </head>
