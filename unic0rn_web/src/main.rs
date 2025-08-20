@@ -1120,13 +1120,6 @@ impl App {
                                 >
                                     {"[▶] RUN"}
                                 </button>
-                                <button
-                                    onclick={ctx.link().callback(move |_| Msg::AttachTTY(uuid))}
-                                    class="cyber-btn"
-                                    style="text-align: left; padding-left: 1rem; color: var(--matrix-green);"
-                                >
-                                    {"[>_] TTY"}
-                                </button>
                                 <label
                                     class="cyber-btn"
                                     style="cursor: pointer; text-align: left; padding-left: 1rem; display: inline-block;"
