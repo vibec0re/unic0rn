@@ -513,7 +513,7 @@ impl Component for App {
                                     
                                     console.log('✅ Terminal initialized for {}');
                                 }}
-                            "#, uuid, uuid, uuid, uuid, uuid, uuid, uuid, terminal_id, uuid, uuid, uuid, uuid_for_input, uuid);
+                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid);
                             
                             let _ = eval(&init_script);
                             
