@@ -186,52 +186,22 @@ impl Component for App {
                         output_type: _,
                         data,
                     } => {
-                        web_sys::console::log_1(
-                            &format!(
-                                "🔍 WebUI received StdioOutput: {} bytes for {}",
-                                data.len(),
-                                uuid
-                            )
-                            .into(),
-                        );
-                        if let Ok(text) = String::from_utf8(data) {
-                            web_sys::console::log_1(
-                                &format!("📺 Adding terminal output: {:?}", text).into(),
-                            );
-                            let entry = self.terminal_outputs.entry(uuid).or_insert_with(Vec::new);
-                            entry.push(text);
-                            if entry.len() > 100 {
-                                entry.drain(0..50);
-                            }
-
-                            // Auto-scroll terminal to bottom if it's the selected app
-                            if Some(uuid) == self.selected_app {
-                                let terminal_id = format!("terminal-{}", uuid);
-                                if let Some(window) = web_sys::window() {
-                                    if let Some(document) = window.document() {
-                                        if let Some(element) =
-                                            document.get_element_by_id(&terminal_id)
-                                        {
-                                            if let Ok(html_element) =
-                                                element.dyn_into::<web_sys::HtmlElement>()
-                                            {
-                                                // Check if user is already at bottom (within 50px)
-                                                let scroll_height = html_element.scroll_height();
-                                                let scroll_top = html_element.scroll_top();
-                                                let client_height = html_element.client_height();
-                                                let at_bottom =
-                                                    (scroll_height - scroll_top - client_height)
-                                                        < 50;
-
-                                                // Only auto-scroll if already at bottom
-                                                if at_bottom {
-                                                    html_element.set_scroll_top(scroll_height);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        // Write output directly to xterm.js terminal
+                        if let Ok(text) = String::from_utf8(data.clone()) {
+                            let escaped_text = text
+                                .replace("\\", "\\\\")
+                                .replace("'", "\\'")
+                                .replace("\n", "\\n")
+                                .replace("\r", "\\r");
+                            
+                            let write_script = format!(r#"
+                                if (window.terminals && window.terminals['{}']) {{
+                                    const term = window.terminals['{}'];
+                                    term.write('{}');
+                                }}
+                            "#, uuid, uuid, escaped_text);
+                            
+                            let _ = eval(&write_script);
                         }
                     }
                     ServerMessage::AppAdded { uuid } => {
@@ -349,6 +319,15 @@ impl Component for App {
                         );
                     }
                 }
+                
+                // Initialize terminal for selected app
+                gloo::timers::callback::Timeout::new(100, {
+                    let link = ctx.link().clone();
+                    move || {
+                        link.send_message(Msg::AttachTTY(uuid));
+                    }
+                }).forget();
+                
                 true
             }
 
@@ -361,8 +340,8 @@ impl Component for App {
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::SubscribeToApp { uuid }));
                 
-                // Auto-attach TTY after starting
-                gloo::timers::callback::Timeout::new(500, {
+                // Initialize terminal immediately after starting
+                gloo::timers::callback::Timeout::new(100, {
                     let link = ctx.link().clone();
                     move || {
                         link.send_message(Msg::AttachTTY(uuid));
@@ -442,10 +421,7 @@ impl Component for App {
                                         window.dispatchEvent(new CustomEvent('ttyinput'));
                                     }});
                                     
-                                    // Welcome message
-                                    term.writeln('🦄 UNIC0RN TTY CONNECTED');
-                                    term.writeln('');
-                                    term.write('$ ');
+                                    // Terminal is ready - output will come from server
                                     
                                     console.log('✅ Terminal initialized for {}');
                                 }}
@@ -853,41 +829,15 @@ impl Component for App {
 }
 
 impl App {
-    fn render_tty_terminal(&self, ctx: &Context<Self>, uuid: &Uuid) -> Html {
-        let is_attached = self.tty_attached == Some(*uuid);
-        let uuid_detach = uuid.clone();
-        
+    fn render_tty_terminal(&self, _ctx: &Context<Self>, uuid: &Uuid) -> Html {
+        // Always show the terminal div - xterm.js will be initialized when ready
         html! {
-            <div class="terminal-container" style="height: 400px; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
-                {if is_attached {
-                    html! {
-                        <>
-                            <div style="position: absolute; top: 0; right: 0; z-index: 10; padding: 8px;">
-                                <button
-                                    onclick={ctx.link().callback(move |_| Msg::DetachTTY(uuid_detach))}
-                                    class="cyber-btn danger"
-                                    style="text-align: left; padding: 0.25rem 0.5rem;"
-                                >
-                                    {"[×] DETACH"}
-                                </button>
-                            </div>
-                            <div 
-                                ref={self.terminal_ref.clone()}
-                                id={format!("xterm-{}", uuid)}
-                                style="height: 100%; width: 100%;"
-                            />
-                        </>
-                    }
-                } else {
-                    html! {
-                        <div class="flex items-center justify-center h-full">
-                            <div class="text-center">
-                                <div class="text-gray-500 mb-4">{"Terminal not attached"}</div>
-                                <div class="text-gray-600 text-sm">{"Click [>_] TTY to attach terminal"}</div>
-                            </div>
-                        </div>
-                    }
-                }}
+            <div class="terminal-container" style="height: 100%; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
+                <div 
+                    ref={self.terminal_ref.clone()}
+                    id={format!("xterm-{}", uuid)}
+                    style="height: 100%; width: 100%;"
+                />
             </div>
         }
     }
