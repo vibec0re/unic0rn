@@ -6,10 +6,10 @@ use std::fs;
 use std::{thread, time::Duration};
 
 #[unic0rn(
-    name = "App02 - Hi<3 NeXGEN",
+    name = "Hi<3 Th3re!!",
     author = "Anniieee",
-    contact = "contact @inf here",
-    version = "r1.1.1",
+    contact = "contact here",
+    version = "23.42.1x@",
     description = "Read from /test.txt print! beVib3c0re!"
 )]
 fn main() {

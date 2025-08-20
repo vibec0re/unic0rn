@@ -522,20 +522,46 @@ impl Component for App {
                                     // Store terminal instance
                                     window.terminals['{}'] = term;
                                     
-                                    // Handle input - send to server, let server echo back
+                                    // Handle input - send ALL input including arrow keys to server
                                     term.onData((data) => {{
-                                        // Just send input to server - no local echo
-                                        // The server will send back what should be displayed
+                                        // Send all data including escape sequences for arrow keys
                                         window.ttyInput = data;
                                         window.ttyInputUuid = '{}';
                                         window.dispatchEvent(new CustomEvent('ttyinput'));
+                                    }});
+                                    
+                                    // Also handle special keys that might not trigger onData
+                                    term.onKey((event) => {{
+                                        const {{ key, domEvent }} = event;
+                                        
+                                        // Arrow keys generate escape sequences
+                                        const specialKeys = {{
+                                            'ArrowUp': '\x1b[A',
+                                            'ArrowDown': '\x1b[B',
+                                            'ArrowRight': '\x1b[C',
+                                            'ArrowLeft': '\x1b[D',
+                                            'Home': '\x1b[H',
+                                            'End': '\x1b[F',
+                                            'PageUp': '\x1b[5~',
+                                            'PageDown': '\x1b[6~',
+                                            'Delete': '\x1b[3~',
+                                            'Insert': '\x1b[2~'
+                                        }};
+                                        
+                                        // If it's a special key, send the escape sequence
+                                        if (specialKeys[domEvent.key]) {{
+                                            window.ttyInput = specialKeys[domEvent.key];
+                                            window.ttyInputUuid = '{}';
+                                            window.dispatchEvent(new CustomEvent('ttyinput'));
+                                            domEvent.preventDefault();
+                                        }}
                                     }});
                                     
                                     // Terminal is ready - output will come from server
                                     
                                     console.log('✅ Terminal initialized for {}');
                                 }}
-                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid);
+                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid_for_input, uuid);
                             
                             let _ = eval(&init_script);
                             
