@@ -15,11 +15,21 @@ cargo build --release --target wasm32-wasip2
 
 ### 📤 Upload & Run WASI App (CLI)
 ```bash
+# Upload WASM app
 cargo run --bin unic0rn_cli -- upload target/wasm32-wasip2/release/unic0rn_hello.wasm
+
+# Upload Python script 🐍
+cargo run --bin unic0rn_cli -- upload-python my_script.py
 ```
 
 ### 🌐 Build & Serve WebUI
 ```bash
+# Option 1: Use trunk (RECOMMENDED! 🔥)
+# First install trunk if needed: cargo install trunk
+trunk serve --open
+# Trunk handles building and serving automatically!
+
+# Option 2: Build script
 ./build_and_serve_ui.sh
 # Then serve: cd unic0rn_web/dist && python3 -m http.server 8080
 ```
@@ -58,11 +68,12 @@ cargo run --bin unic0rn_cli -- test
 ## Key Features
 
 ✅ WASI Preview 2 Components (P2 only!)
-✅ Auto-detection of Module vs Component format
+✅ Python script support! 🐍 (27MB WASI runtime)
+✅ Auto-detection of Module vs Component vs Python
 ✅ Real-time streaming output capture
 ✅ TCP server support (port 1337!)
 ✅ Beautiful emoji-rich terminal output
-✅ WebUI with real-time output display
+✅ WebUI with drag-and-drop for WASM & Python
 ✅ CLI with colored output
 ✅ v1b3c0re text transformation
 

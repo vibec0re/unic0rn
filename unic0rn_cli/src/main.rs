@@ -34,6 +34,12 @@ enum Commands {
         #[arg(short, long)]
         name: Option<String>,
     },
+    
+    /// Upload and run a Python script
+    UploadPython {
+        /// Path to Python file
+        path: PathBuf,
+    },
 
     /// Start an app
     Start {
@@ -103,6 +109,79 @@ async fn main() -> Result<()> {
             }
         }
 
+        Commands::UploadPython { path } => {
+            println!("{}", format!("🐍 Uploading Python script {}...", path.display()).yellow());
+
+            let script_content = fs::read(&path).await?;
+            println!("{}", format!("  Size: {} bytes", script_content.len()).bright_black());
+
+            let script_name = path.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("app.py")
+                .to_string();
+
+            let msg = ClientMessage::AddPythonApp {
+                script_name: script_name.clone(),
+                script_content,
+            };
+            let bytes = serde_cbor::to_vec(&msg)?;
+            write.send(Message::Binary(bytes)).await?;
+
+            // Wait for response and auto-start
+            while let Some(Ok(Message::Binary(data))) = read.next().await {
+                if let Ok(msg) = serde_cbor::from_slice::<ServerMessage>(&data) {
+                    eprintln!("🔍 CLI received message: {:?}", msg);
+                    match msg {
+                        ServerMessage::AppAdded { uuid } => {
+                            println!("{}", format!("✅ Python app uploaded! UUID: {}", uuid).green());
+
+                            // Auto-start the app
+                            println!("{}", "🚀 Starting Python app...".yellow());
+                            let start_msg = ClientMessage::StartApp { uuid };
+                            let bytes = serde_cbor::to_vec(&start_msg)?;
+                            write.send(Message::Binary(bytes)).await?;
+
+                            // Wait for start confirmation and output
+                            let mut app_started = false;
+                            while let Some(Ok(Message::Binary(data))) = read.next().await {
+                                if let Ok(msg) = serde_cbor::from_slice::<ServerMessage>(&data) {
+                                    match msg {
+                                        ServerMessage::AppStarted { uuid, pid } => {
+                                            println!("{}", format!("✅ Python app started! PID: {}", pid).green());
+                                            app_started = true;
+                                        }
+                                        ServerMessage::StdioOutput { output_type, data, .. } => {
+                                            let output = String::from_utf8_lossy(&data);
+                                            match output_type {
+                                                OutputType::Stdout => print!("{}", output),
+                                                OutputType::Stderr => eprint!("{}", output.red()),
+                                            }
+                                            std::io::stdout().flush()?;
+                                        }
+                                        ServerMessage::AppStopped { reason, .. } => {
+                                            println!("\n{}", format!("App stopped: {:?}", reason).yellow());
+                                            break;
+                                        }
+                                        ServerMessage::Error { message, .. } => {
+                                            println!("{}", format!("❌ Error: {}", message).red());
+                                            break;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                        ServerMessage::Error { message, .. } => {
+                            println!("{}", format!("❌ Error: {}", message).red());
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        
         Commands::Upload { path, name } => {
             println!("{}", format!("📤 Uploading {}...", path.display()).yellow());
 

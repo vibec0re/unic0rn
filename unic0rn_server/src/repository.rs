@@ -126,6 +126,85 @@ impl Repository {
         Ok(uuid)
     }
 
+    pub async fn add_python_app(
+        &self,
+        script_name: String,
+        script_content: Vec<u8>,
+    ) -> Result<Uuid, AppError> {
+        use unic0rn_data::RuntimeType;
+        
+        // Extract manifest from Python script using Python runtime
+        tracing::info!("🐍 Extracting manifest from Python script: {}", script_name);
+        
+        let manifest = match self.runner.extract_python_manifest(&script_content).await {
+            Ok(manifest) => manifest,
+            Err(e) => {
+                tracing::warn!("⚠️ Could not extract Python manifest: {}, using defaults", e);
+                // Create default manifest
+                unic0rn_data::AppManifest {
+                    name: script_name.replace(".py", ""),
+                    author: "Python User".to_string(),
+                    contact: String::new(),
+                    version: "1.0.0".to_string(),
+                    description: format!("Python script: {}", script_name),
+                }
+            }
+        };
+        
+        // Create metadata for Python app
+        let mut metadata = AppMetadata::new(
+            manifest.name.clone(),
+            manifest.version.clone(),
+            manifest.author.clone(),
+            manifest.description.clone(),
+        );
+        
+        metadata.runtime_type = RuntimeType::PythonScript;
+        metadata.script_name = Some(script_name.clone());
+        metadata.about.contact = manifest.contact;
+        
+        let uuid = metadata.uuid;
+        let app_dir = self.app_dir(uuid);
+        
+        // Create app directory structure
+        fs::create_dir_all(&app_dir).await?;
+        
+        // Create storage directory for Python script and data
+        let storage_dir = app_dir.join("storage");
+        fs::create_dir_all(&storage_dir).await?;
+        tracing::info!("📁 Created storage directory for Python app: {:?}", storage_dir);
+        
+        // Save Python script to storage
+        let script_path = storage_dir.join(&script_name);
+        fs::write(&script_path, &script_content).await?;
+        tracing::info!("📝 Saved Python script to: {:?}", script_path);
+        
+        // Create data directory for user files
+        let data_dir = storage_dir.join("data");
+        fs::create_dir_all(&data_dir).await?;
+        
+        // Save metadata
+        metadata.created_at = Utc::now();
+        metadata.updated_at = metadata.created_at;
+        
+        let meta_path = app_dir.join("app.meta.toml");
+        let meta_content = toml::to_string_pretty(&metadata)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        fs::write(meta_path, meta_content).await?;
+        
+        // Create app info
+        let info = AppInfo {
+            metadata,
+            status: AppStatus::Stopped,
+            output_history: Vec::new(),
+        };
+        
+        self.apps.insert(uuid, info);
+        tracing::info!("✅ Python app registered: {} ({})", manifest.name, uuid);
+        
+        Ok(uuid)
+    }
+
     fn validate_wasi_module(wasm: &[u8]) -> Result<(), AppError> {
         use wasmtime::component::Component;
         use wasmtime::{Engine, Module};

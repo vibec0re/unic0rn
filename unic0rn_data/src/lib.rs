@@ -9,6 +9,7 @@ pub struct AppAbout {
     pub version: String,
     pub author: String,
     pub description: String,
+    pub contact: String,
 }
 
 impl AppAbout {
@@ -18,6 +19,7 @@ impl AppAbout {
             version: version.to_string(),
             author: author.to_string(),
             description: description.to_string(),
+            contact: String::new(),
         }
     }
 }
@@ -39,8 +41,16 @@ impl From<AppManifest> for AppAbout {
             version: manifest.version,
             author: manifest.author,
             description: manifest.description,
+            contact: manifest.contact,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RuntimeType {
+    WasmModule,      // Direct WASM P1 module
+    WasmComponent,   // WASI P2 Component
+    PythonScript,    // Python via WASI Python runtime
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +60,8 @@ pub struct AppMetadata {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub runtime: RuntimeConfig,
+    pub runtime_type: RuntimeType,
+    pub script_name: Option<String>, // For Python apps
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +165,10 @@ pub enum ClientMessage {
     AddApp {
         meta: AppMetadata,
         wasm: Vec<u8>,
+    },
+    AddPythonApp {
+        script_name: String,
+        script_content: Vec<u8>,
     },
     UpdateApp {
         uuid: Uuid,
@@ -280,10 +296,13 @@ impl AppMetadata {
                 version,
                 author,
                 description,
+                contact: String::new(),
             },
             created_at: now,
             updated_at: now,
             runtime: RuntimeConfig::default(),
+            runtime_type: RuntimeType::WasmModule, // Default to WASM
+            script_name: None,
         }
     }
 }

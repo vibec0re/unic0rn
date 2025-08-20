@@ -31,6 +31,7 @@ pub enum Msg {
     ShowFile(Uuid, String),
     DeleteStorageFile(Uuid, String),
     CloseFileViewer,
+    ClearError,
 }
 
 pub struct App {
@@ -39,6 +40,8 @@ pub struct App {
     apps: Vec<AppInfo>,
     terminal_outputs: std::collections::HashMap<Uuid, Vec<String>>,
     show_upload: bool,
+    uploading: bool,  // Show spinner during upload
+    error_message: Option<String>,  // Error dialog message
     updating_app: Option<Uuid>,
     app_files: std::collections::HashMap<Uuid, Vec<unic0rn_data::FileInfo>>,
     viewing_file: Option<(Uuid, String, String)>, // (app_uuid, filename, content)
@@ -76,6 +79,8 @@ impl Component for App {
             apps: vec![],
             terminal_outputs: std::collections::HashMap::new(),
             show_upload: false,
+            uploading: false,
+            error_message: None,
             updating_app: None,
             app_files: std::collections::HashMap::new(),
             viewing_file: None,
@@ -214,12 +219,16 @@ impl Component for App {
                     ServerMessage::AppAdded { uuid } => {
                         ctx.link().send_message(Msg::RefreshApps);
                         self.show_upload = false;
+                        self.uploading = false;  // Clear uploading state
                         // Refresh files for the new app
                         ctx.link()
                             .send_message(Msg::SendMessage(ClientMessage::ListFiles { uuid }));
                         // NO AUTOSTART - manual only!
                     }
                     ServerMessage::Error { code: _, message } => {
+                        // Show error dialog
+                        self.error_message = Some(message.clone());
+                        self.uploading = false;
                         // Show error in console and close upload dialog
                         web_sys::console::error_1(&format!("Upload error: {}", message).into());
                         self.show_upload = false;
@@ -326,6 +335,11 @@ impl Component for App {
                 true
             }
 
+            Msg::ClearError => {
+                self.error_message = None;
+                true
+            }
+            
             Msg::StopApp(uuid) => {
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::StopApp { uuid }));
@@ -380,23 +394,41 @@ impl Component for App {
                 false
             }
 
-            Msg::FileLoaded(wasm, name) => {
+            Msg::FileLoaded(content, name) => {
+                // Set uploading state
+                self.uploading = true;
+                self.show_upload = false;
+                
                 if let Some(uuid) = self.updating_app {
                     ctx.link()
-                        .send_message(Msg::SendMessage(ClientMessage::UpdateApp { uuid, wasm }));
+                        .send_message(Msg::SendMessage(ClientMessage::UpdateApp { uuid, wasm: content }));
                     self.updating_app = None;
-                    self.show_upload = false;
                 } else {
-                    let meta = AppMetadata::new(
-                        name.replace(".wasm", ""),
-                        "1.0.0".to_string(),
-                        "User".to_string(),
-                        "Uploaded WASM app".to_string(),
-                    );
-                    ctx.link()
-                        .send_message(Msg::SendMessage(ClientMessage::AddApp { meta, wasm }));
+                    // Check file type
+                    if name.ends_with(".py") {
+                        // Send as Python app
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::AddPythonApp {
+                                script_name: name,
+                                script_content: content,
+                            }));
+                    } else if name.ends_with(".wasm") {
+                        // Send as WASM app
+                        let meta = AppMetadata::new(
+                            name.replace(".wasm", ""),
+                            "1.0.0".to_string(),
+                            "User".to_string(),
+                            "Uploaded WASM app".to_string(),
+                        );
+                        ctx.link()
+                            .send_message(Msg::SendMessage(ClientMessage::AddApp { meta, wasm: content }));
+                    } else {
+                        // Unsupported file type
+                        self.error_message = Some(format!("Unsupported file type: {}. Please upload .wasm or .py files.", name));
+                        self.uploading = false;
+                    }
                 }
-                false
+                true
             }
 
             Msg::ToggleUpload => {
@@ -610,6 +642,18 @@ impl Component for App {
                 } else {
                     html! {}
                 }}
+                
+                {if self.uploading {
+                    self.render_uploading_spinner()
+                } else {
+                    html! {}
+                }}
+                
+                {if let Some(error) = &self.error_message {
+                    self.render_error_dialog(ctx, error)
+                } else {
+                    html! {}
+                }}
 
                 {self.render_file_viewer(ctx)}
             </div>
@@ -643,7 +687,14 @@ impl App {
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <span style={format!("color: {};", status_color)}>{status_icon}</span>
                     <div style="flex: 1;">
-                        <div style="font-weight: 600;">{&app.metadata.about.name}</div>
+                        <div style="font-weight: 600;">
+                            {&app.metadata.about.name}
+                            {if matches!(app.metadata.runtime_type, RuntimeType::PythonScript) {
+                                html! { <span style="color: #FFD700; margin-left: 0.5rem;">{"🐍"}</span> }
+                            } else {
+                                html! {}
+                            }}
+                        </div>
                         <div style="font-size: 0.75rem; color: var(--text-muted);">
                             {format!("by {}", &app.metadata.about.author)}
                         </div>
@@ -932,6 +983,49 @@ impl App {
         }
     }
 
+    fn render_uploading_spinner(&self) -> Html {
+        html! {
+            <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1100;">
+                <div class="cyber-panel" style="padding: 2rem; text-align: center;">
+                    <div class="spinner" style="
+                        width: 50px;
+                        height: 50px;
+                        border: 3px solid var(--grid-lines);
+                        border-top: 3px solid var(--cyber-cyan);
+                        border-radius: 50%;
+                        animation: spin 1s linear infinite;
+                        margin: 0 auto 1rem;
+                    "></div>
+                    <p style="color: var(--cyber-cyan); font-weight: 600;">{"UPLOADING..."}</p>
+                    <p style="color: var(--text-muted); font-size: 0.875rem;">{"Processing your app"}</p>
+                </div>
+            </div>
+        }
+    }
+    
+    fn render_error_dialog(&self, ctx: &Context<Self>, error: &str) -> Html {
+        html! {
+            <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1200;">
+                <div class="cyber-panel" style="max-width: 500px; padding: 2rem; border: 2px solid var(--error-red);">
+                    <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                        <span style="color: var(--error-red); font-size: 2rem;">{"⚠"}</span>
+                        <h2 style="color: var(--error-red); font-weight: 800;">{"UPLOAD ERROR"}</h2>
+                    </div>
+                    <p style="color: var(--text-primary); margin-bottom: 1.5rem;">
+                        {error}
+                    </p>
+                    <button
+                        onclick={ctx.link().callback(|_| Msg::ClearError)}
+                        class="cyber-btn"
+                        style="background: var(--error-red); color: white; padding: 0.5rem 1.5rem;"
+                    >
+                        {"DISMISS"}
+                    </button>
+                </div>
+            </div>
+        }
+    }
+    
     fn render_upload_modal(&self, ctx: &Context<Self>) -> Html {
         let ondrop = ctx.link().callback(|e: DragEvent| {
             e.prevent_default();
@@ -962,7 +1056,7 @@ impl App {
             <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000;">
                 <div class="cyber-panel" style="width: 500px; padding: 2rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                        <h2 style="color: var(--cyber-cyan); font-weight: 800;">{"UPLOAD WASM MODULE"}</h2>
+                        <h2 style="color: var(--cyber-cyan); font-weight: 800;">{"UPLOAD WASM / PYTHON"}</h2>
                         <button
                             onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
                             style="background: none; border: none; color: var(--error-red); font-size: 1.5rem; cursor: pointer;"
@@ -979,7 +1073,7 @@ impl App {
                             {"📦"}
                         </div>
                         <p style="color: var(--text-primary); margin-bottom: 0.5rem;">
-                            {"DROP WASM FILE HERE"}
+                            {"Drop WASM or 🐍 Python file here"}
                         </p>
                         <p style="color: var(--text-muted); font-size: 0.875rem;">
                             {"or click to select"}
@@ -987,7 +1081,7 @@ impl App {
                         <input
                             id="file-upload"
                             type="file"
-                            accept=".wasm"
+                            accept=".wasm,.py"
                             style="display: none;"
                             onchange={onchange}
                         />
@@ -1006,12 +1100,27 @@ impl App {
                 <div class="p-6">
                     <div class="flex justify-between items-start mb-4">
                         <div>
-                            <h3 class="text-xl font-semibold text-cyan-400">{&app.metadata.about.name}</h3>
+                            <h3 class="text-xl font-semibold text-cyan-400">
+                                {&app.metadata.about.name}
+                                {if matches!(app.metadata.runtime_type, RuntimeType::PythonScript) {
+                                    html! { <span style="color: #FFD700; margin-left: 0.5rem;">{"🐍 Python"}</span> }
+                                } else {
+                                    html! {}
+                                }}
+                            </h3>
                             <p class="text-gray-400 mt-1">{&app.metadata.about.description}</p>
                             <div class="flex gap-4 mt-2 text-sm text-gray-500">
                                 <span>{format!("v{}", app.metadata.about.version)}</span>
                                 <span>{format!("by {}", app.metadata.about.author)}</span>
-                                // Size removed from AppInfo
+                                {if matches!(app.metadata.runtime_type, RuntimeType::PythonScript) {
+                                    if let Some(script) = &app.metadata.script_name {
+                                        html! { <span>{format!("📝 {}", script)}</span> }
+                                    } else {
+                                        html! {}
+                                    }
+                                } else {
+                                    html! {}
+                                }}
                             </div>
                         </div>
 
@@ -1367,7 +1476,7 @@ impl App {
                         {if self.updating_app.is_some() {
                             "🔄 Drop WASM file to update app"
                         } else {
-                            "📦 Drop WASM file here"
+                            "📦 Drop WASM or 🐍 Python file here"
                         }}
                     </p>
                     <p class="text-gray-400">

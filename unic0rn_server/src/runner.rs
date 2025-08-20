@@ -18,6 +18,8 @@ use wasmtime_wasi::WasiCtxBuilder;
 pub struct WasmRunner {
     engine: Engine,
     running_apps: Arc<RwLock<HashMap<Uuid, RunningApp>>>,
+    python_runtime: Option<Arc<Vec<u8>>>, // Cached Python WASM bytes
+    python_module: Option<Arc<Module>>,   // Pre-compiled Python module for fast startup!
 }
 
 struct RunningApp {
@@ -30,6 +32,14 @@ struct RunningApp {
 impl WasmRunner {
     pub fn new() -> Self {
         let mut config = Config::new();
+        
+        // Enable Cranelift JIT for MUCH faster startup! 🚀
+        config.cranelift_opt_level(wasmtime::OptLevel::Speed);
+        config.strategy(wasmtime::Strategy::Cranelift);
+        
+        // Enable module caching for even faster subsequent runs
+        config.cache_config_load_default().ok();
+        
         config.wasm_memory64(false);
         config.wasm_threads(false);
         config.wasm_reference_types(true);
@@ -38,9 +48,36 @@ impl WasmRunner {
 
         let engine = Engine::new(&config).expect("Failed to create WASM engine");
 
+        // Try to load and precompile Python runtime
+        let (python_runtime, python_module) = match std::fs::read("unic0rn_server/runtimes/python3/python.wasm") {
+            Ok(bytes) => {
+                info!("🐍 Loading Python runtime: {} MB", bytes.len() / 1_048_576);
+                
+                // Precompile the module for MUCH faster startup!
+                info!("⚡ Precompiling Python module with Cranelift...");
+                let start = std::time::Instant::now();
+                match Module::new(&engine, &bytes) {
+                    Ok(module) => {
+                        info!("✅ Python module compiled in {:.2}s!", start.elapsed().as_secs_f32());
+                        (Some(Arc::new(bytes)), Some(Arc::new(module)))
+                    }
+                    Err(e) => {
+                        warn!("⚠️ Failed to compile Python module: {}", e);
+                        (Some(Arc::new(bytes)), None)
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("⚠️ Python runtime not found: {}", e);
+                (None, None)
+            }
+        };
+
         Self {
             engine,
             running_apps: Arc::new(RwLock::new(HashMap::new())),
+            python_runtime,
+            python_module,
         }
     }
 
@@ -173,6 +210,85 @@ impl WasmRunner {
         })
     }
 
+    /// Extract manifest from Python script using Python runtime
+    pub async fn extract_python_manifest(&self, script_content: &[u8]) -> Result<AppManifest, AppError> {
+        // Check if Python runtime is loaded
+        let python_runtime = self.python_runtime.as_ref()
+            .ok_or_else(|| AppError::Internal("Python runtime not available".to_string()))?;
+        
+        info!("🐍 Extracting manifest from Python script");
+        
+        // Create temporary directory for script
+        let temp_dir = tempfile::tempdir()
+            .map_err(|e| AppError::Internal(format!("Failed to create temp dir: {}", e)))?;
+        let temp_path = temp_dir.path();
+        
+        // Write script to temp directory
+        let script_path = temp_path.join("app.py");
+        std::fs::write(&script_path, script_content)
+            .map_err(|e| AppError::Internal(format!("Failed to write script: {}", e)))?;
+        
+        // Create module from Python runtime
+        let module = Module::new(&self.engine, &**python_runtime)
+            .map_err(|e| AppError::InvalidWasm(format!("Failed to load Python runtime: {}", e)))?;
+        
+        // Create output pipe for manifest
+        let stdout_pipe = MemoryOutputPipe::new(4096);
+        
+        // Build WASI context with script and runtime mounted
+        use wasmtime_wasi::{DirPerms, FilePerms};
+        
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.stdout(stdout_pipe.clone());
+        wasi_builder.env("UCRN_STAGE", "manifest");
+        wasi_builder.env("PYTHONHOME", "/runtime");
+        wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
+        wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime", 
+            DirPerms::READ, FilePerms::READ)
+            .map_err(|e| AppError::Internal(format!("Failed to mount runtime: {}", e)))?;
+        wasi_builder.preopened_dir(temp_path, "/storage",
+            DirPerms::READ, FilePerms::READ)
+            .map_err(|e| AppError::Internal(format!("Failed to mount script: {}", e)))?;
+        wasi_builder.arg("python");
+        wasi_builder.arg("/runtime/base.py");
+        wasi_builder.arg("app.py");
+        
+        let wasi_ctx = wasi_builder.build_p1();
+        
+        // Create store and linker
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&self.engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)
+            .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        
+        let mut store = Store::new(&self.engine, wasi_ctx);
+        
+        // Instantiate and run Python with manifest extraction
+        let instance = linker.instantiate_async(&mut store, &module).await
+            .map_err(|e| AppError::InvalidWasm(format!("Failed to instantiate Python: {}", e)))?;
+        
+        let start_func = instance
+            .get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|_| AppError::InvalidWasm("No _start in Python runtime".to_string()))?;
+        
+        // Run with timeout
+        let result = timeout(
+            Duration::from_secs(5),
+            start_func.call_async(&mut store, ())
+        ).await;
+        
+        // Ignore execution result, just get output
+        let _ = result;
+        
+        // Parse manifest from output
+        drop(store);
+        let output = stdout_pipe.try_into_inner()
+            .ok_or_else(|| AppError::Internal("Failed to get output".to_string()))?;
+        
+        let output_str = String::from_utf8_lossy(&output);
+        Self::parse_manifest(&output_str)
+    }
+
     /// Extract manifest from WASI Preview 2 Component
     async fn extract_manifest_component(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
         info!("🚀 Extracting manifest from Preview 2 Component");
@@ -228,6 +344,83 @@ impl WasmRunner {
         Self::parse_manifest(&manifest_text)
     }
 
+    pub async fn start_python_app(
+        &self,
+        uuid: Uuid,
+        script_name: String,
+        storage_dir: PathBuf,
+        repository: Arc<crate::repository::Repository>,
+        completion_tx: Option<mpsc::Sender<Uuid>>,
+    ) -> Result<u32, AppError> {
+        // Check if Python runtime is available
+        let python_runtime = self.python_runtime.as_ref()
+            .ok_or_else(|| AppError::Internal("Python runtime not available".to_string()))?;
+        
+        let running = self.running_apps.read().await;
+        if running.contains_key(&uuid) {
+            return Err(AppError::AlreadyRunning(uuid));
+        }
+        drop(running);
+        
+        info!("🐍 Starting Python app: {} (script: {})", uuid, script_name);
+        
+        let (stop_tx, mut stop_rx) = mpsc::channel(1);
+        let pid = std::process::id();
+        
+        // Get the precompiled module or compile on demand
+        let python_module = if let Some(module) = &self.python_module {
+            module.clone()
+        } else {
+            // Fallback: compile on demand if precompilation failed
+            Arc::new(Module::new(&self.engine, &**python_runtime)
+                .map_err(|e| AppError::Internal(format!("Failed to compile Python: {}", e)))?)
+        };
+        
+        let engine = self.engine.clone();
+        let running_apps = self.running_apps.clone();
+        
+        let handle = tokio::spawn(async move {
+            let result = Self::run_python_app(
+                engine,
+                python_module,
+                script_name,
+                storage_dir,
+                repository,
+                uuid,
+                &mut stop_rx,
+            ).await;
+            
+            match result {
+                Ok(()) => info!("Python app {} completed successfully", uuid),
+                Err(e) => error!("Python app {} crashed: {}", uuid, e),
+            }
+            
+            let mut running = running_apps.write().await;
+            running.remove(&uuid);
+            
+            // Give a small delay to ensure output messages are sent first
+            tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+            
+            // Notify completion
+            if let Some(tx) = completion_tx {
+                let _ = tx.send(uuid).await;
+            }
+        });
+        
+        let mut running = self.running_apps.write().await;
+        running.insert(
+            uuid,
+            RunningApp {
+                handle,
+                stop_tx,
+                pid,
+                start_time: Instant::now(),
+            },
+        );
+        
+        Ok(pid)
+    }
+    
     pub async fn start_app(
         &self,
         uuid: Uuid,
@@ -574,6 +767,149 @@ impl WasmRunner {
         exec_result
     }
 
+    /// Run a Python app using the Python WASI runtime
+    async fn run_python_app(
+        engine: Engine,
+        python_module: Arc<Module>,
+        script_name: String,
+        storage_dir: PathBuf,
+        repository: Arc<crate::repository::Repository>,
+        uuid: Uuid,
+        stop_rx: &mut mpsc::Receiver<()>,
+    ) -> anyhow::Result<()> {
+        info!("🐍🚀 Running Python app with script: {}", script_name);
+        
+        // Use the precompiled module - INSTANT startup!
+        let module = (*python_module).clone();
+        
+        // Create streaming writers for real-time output
+        use std::pin::Pin;
+        use std::task::{Context, Poll};
+        use tokio::io::AsyncWrite;
+        use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
+        
+        struct StreamWriter {
+            repository: Arc<crate::repository::Repository>,
+            uuid: Uuid,
+            output_type: OutputType,
+        }
+        
+        impl AsyncWrite for StreamWriter {
+            fn poll_write(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+                buf: &[u8],
+            ) -> Poll<Result<usize, std::io::Error>> {
+                let data = buf.to_vec();
+                let repository = self.repository.clone();
+                let uuid = self.uuid;
+                let output_type = self.output_type.clone();
+                
+                tokio::spawn(async move {
+                    info!("🐍 STREAMING {} bytes from Python!", data.len());
+                    repository.append_output(uuid, output_type, data).await;
+                });
+                
+                Poll::Ready(Ok(buf.len()))
+            }
+            
+            fn poll_flush(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+            ) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+            
+            fn poll_shutdown(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+            ) -> Poll<Result<(), std::io::Error>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+        
+        let stdout_writer = StreamWriter {
+            repository: repository.clone(),
+            uuid,
+            output_type: OutputType::Stdout,
+        };
+        
+        let stderr_writer = StreamWriter {
+            repository: repository.clone(),
+            uuid,
+            output_type: OutputType::Stderr,
+        };
+        
+        let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
+        let stderr_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
+        
+        // Build WASI context with Python-specific setup
+        use wasmtime_wasi::{DirPerms, FilePerms};
+        
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.stdout(stdout_stream);
+        wasi_builder.stderr(stderr_stream);
+        wasi_builder.env("UCRN_STAGE", "main");
+        wasi_builder.env("PYTHONHOME", "/runtime");
+        wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
+        
+        // Mount Python runtime directory (read-only)
+        wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime",
+            DirPerms::READ, FilePerms::READ)?;
+        
+        // Mount app storage directory (read-write)
+        if storage_dir.exists() {
+            info!("📁 Mounting Python app storage: {:?}", storage_dir);
+            wasi_builder.preopened_dir(&storage_dir, "/storage",
+                DirPerms::all(), FilePerms::all())?;
+        }
+        
+        // Set Python command line args
+        wasi_builder.arg("python");
+        wasi_builder.arg("-S");  // Skip site module to avoid startup issues
+        wasi_builder.arg("/runtime/base.py");
+        wasi_builder.arg(&script_name);
+        
+        wasi_builder.inherit_network();
+        wasi_builder.allow_ip_name_lookup(true);
+        
+        let wasi_ctx = wasi_builder.build_p1();
+        
+        // Create linker and add WASI Preview 1 imports
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
+        preview1::add_to_linker_async(&mut linker, |t| t)?;
+        
+        // Create store with WASI context
+        let mut store = Store::new(&engine, wasi_ctx);
+        
+        // Instantiate the module
+        let instance = linker.instantiate_async(&mut store, &module).await?;
+        
+        // Get _start function
+        let start_func = instance
+            .get_typed_func::<(), ()>(&mut store, "_start")
+            .map_err(|_| anyhow::anyhow!("No _start function in Python runtime"))?;
+        
+        info!("🐍 Starting Python script execution!");
+        
+        let exec_result = tokio::select! {
+            result = start_func.call_async(&mut store, ()) => {
+                result.map(|_| ())
+            }
+            _ = stop_rx.recv() => {
+                info!("Python app stop requested");
+                Ok(())
+            }
+        };
+        
+        drop(store);
+        
+        info!("✅ Python app completed!");
+        
+        exec_result
+    }
+    
     /// Run a WASI Preview 2 Component
     async fn run_component_app(
         engine: Engine,

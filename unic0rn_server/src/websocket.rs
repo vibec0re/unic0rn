@@ -223,44 +223,72 @@ async fn handle_client_message(
             // Reset output index since we're starting fresh
             output_last_index.write().await.insert(uuid, 0);
 
-            match state.repository.get_wasm(uuid).await {
-                Ok(wasm) => {
-                    let storage_dir = state.repository.storage_dir(uuid);
-                    match state
+            // Check if this is a Python app
+            let app_info = match state.repository.get_app(uuid).await {
+                Ok(info) => info,
+                Err(e) => {
+                    let _ = tx
+                        .send(ServerMessage::Error {
+                            code: ErrorCode::AppNotFound,
+                            message: e.to_string(),
+                        })
+                        .await;
+                    return;
+                }
+            };
+
+            let storage_dir = state.repository.storage_dir(uuid);
+            
+            // Start based on runtime type
+            let start_result = match app_info.metadata.runtime_type {
+                unic0rn_data::RuntimeType::PythonScript => {
+                    // For Python apps, start with Python runtime
+                    state
                         .runner
-                        .start_app(
+                        .start_python_app(
                             uuid,
-                            wasm,
+                            app_info.metadata.script_name.clone().unwrap_or("app.py".to_string()),
                             storage_dir,
                             state.repository.clone(),
                             Some(completion_tx.clone()),
                         )
                         .await
-                    {
-                        Ok(pid) => {
-                            let _ = state.repository.update_status(
-                                uuid,
-                                AppStatus::Running {
-                                    pid,
-                                    started_at: Utc::now(),
-                                },
-                            );
-                            let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
+                }
+                _ => {
+                    // For WASM apps, get the WASM bytes
+                    match state.repository.get_wasm(uuid).await {
+                        Ok(wasm) => {
+                            state
+                                .runner
+                                .start_app(
+                                    uuid,
+                                    wasm,
+                                    storage_dir,
+                                    state.repository.clone(),
+                                    Some(completion_tx.clone()),
+                                )
+                                .await
                         }
-                        Err(e) => {
-                            let _ = tx
-                                .send(ServerMessage::Error {
-                                    code: ErrorCode::InternalError,
-                                    message: e.to_string(),
-                                })
-                                .await;
-                        }
+                        Err(e) => Err(e),
                     }
+                }
+            };
+
+            match start_result {
+                Ok(pid) => {
+                    let _ = state.repository.update_status(
+                        uuid,
+                        AppStatus::Running {
+                            pid,
+                            started_at: Utc::now(),
+                        },
+                    );
+                    let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
                 }
                 Err(e) => {
                     let _ = tx
                         .send(ServerMessage::Error {
-                            code: ErrorCode::AppNotFound,
+                            code: ErrorCode::InternalError,
                             message: e.to_string(),
                         })
                         .await;
@@ -303,6 +331,25 @@ async fn handle_client_message(
                         message: e.to_string(),
                     })
                     .await;
+            }
+        },
+        
+        ClientMessage::AddPythonApp { script_name, script_content } => {
+            tracing::info!("🐍 Adding Python app: {}", script_name);
+            match state.repository.add_python_app(script_name, script_content).await {
+                Ok(uuid) => {
+                    tracing::info!("✅ Python app added with UUID: {}", uuid);
+                    let _ = tx.send(ServerMessage::AppAdded { uuid }).await;
+                }
+                Err(e) => {
+                    tracing::error!("❌ Failed to add Python app: {}", e);
+                    let _ = tx
+                        .send(ServerMessage::Error {
+                            code: ErrorCode::InternalError,
+                            message: format!("Failed to add Python app: {}", e),
+                        })
+                        .await;
+                }
             }
         },
 
@@ -442,48 +489,75 @@ async fn handle_client_message(
             output_subs.write().await.insert(uuid);
             output_last_index.write().await.insert(uuid, 0);
 
-            // Get WASM for restart
-            match state.repository.get_wasm(uuid).await {
-                Ok(wasm) => {
-                    let storage_dir = state.repository.storage_dir(uuid);
-                    match state
-                        .runner
-                        .start_app(
-                            uuid,
-                            wasm,
-                            storage_dir,
-                            state.repository.clone(),
-                            Some(completion_tx.clone()),
-                        )
-                        .await
-                    {
-                        Ok(pid) => {
-                            let _ = state.repository.update_status(
-                                uuid,
-                                AppStatus::Running {
-                                    pid,
-                                    started_at: Utc::now(),
-                                },
-                            );
-                            tracing::info!("🔄 Restarted app {} with PID {}", uuid, pid);
-                            let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
-                        }
-                        Err(e) => {
-                            tracing::error!("❌ Failed to restart app {}: {}", uuid, e);
-                            let _ = tx
-                                .send(ServerMessage::Error {
-                                    code: ErrorCode::InternalError,
-                                    message: format!("Failed to restart: {}", e),
-                                })
-                                .await;
-                        }
-                    }
-                }
+            // Get app info to check runtime type
+            let app_info = match state.repository.get_app(uuid).await {
+                Ok(info) => info,
                 Err(e) => {
                     let _ = tx
                         .send(ServerMessage::Error {
                             code: ErrorCode::AppNotFound,
                             message: format!("App {} not found: {}", uuid, e),
+                        })
+                        .await;
+                    return;
+                }
+            };
+
+            let storage_dir = state.repository.storage_dir(uuid);
+            
+            // Restart based on runtime type
+            let restart_result = match app_info.metadata.runtime_type {
+                unic0rn_data::RuntimeType::PythonScript => {
+                    // For Python apps, restart with Python runtime
+                    state
+                        .runner
+                        .start_python_app(
+                            uuid,
+                            app_info.metadata.script_name.clone().unwrap_or("app.py".to_string()),
+                            storage_dir,
+                            state.repository.clone(),
+                            Some(completion_tx.clone()),
+                        )
+                        .await
+                }
+                _ => {
+                    // For WASM apps, get the WASM bytes
+                    match state.repository.get_wasm(uuid).await {
+                        Ok(wasm) => {
+                            state
+                                .runner
+                                .start_app(
+                                    uuid,
+                                    wasm,
+                                    storage_dir,
+                                    state.repository.clone(),
+                                    Some(completion_tx.clone()),
+                                )
+                                .await
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+            };
+
+            match restart_result {
+                Ok(pid) => {
+                    let _ = state.repository.update_status(
+                        uuid,
+                        AppStatus::Running {
+                            pid,
+                            started_at: Utc::now(),
+                        },
+                    );
+                    tracing::info!("🔄 Restarted app {} with PID {}", uuid, pid);
+                    let _ = tx.send(ServerMessage::AppStarted { uuid, pid }).await;
+                }
+                Err(e) => {
+                    tracing::error!("❌ Failed to restart app {}: {}", uuid, e);
+                    let _ = tx
+                        .send(ServerMessage::Error {
+                            code: ErrorCode::InternalError,
+                            message: format!("Failed to restart: {}", e),
                         })
                         .await;
                 }
