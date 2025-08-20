@@ -1,0 +1,12 @@
+[package]
+name = "test_tty"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+
+[[bin]]
+name = "test_tty"
+path = "src/main.rs"

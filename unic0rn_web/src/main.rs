@@ -1,11 +1,19 @@
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{BinaryType, DragEvent, File, FileReader, HtmlInputElement, MessageEvent, WebSocket};
 use yew::prelude::*;
 use yew_router::prelude::*;
+use js_sys::Function;
 
 use unic0rn_data::*;
 use uuid::Uuid;
+
+// XTerm.js bindings
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
 
 pub enum Msg {
     Connect,
@@ -376,6 +384,84 @@ impl Component for App {
                     if let Ok(data) = serde_cbor::to_vec(&msg) {
                         let _ = ws.send_with_u8_array(&data);
                         web_sys::console::log_1(&format!("🔌 Attaching TTY to {}", uuid).into());
+                        
+                        // Initialize xterm.js after DOM updates
+                        let link = ctx.link().clone();
+                        let uuid_for_input = uuid.clone();
+                        gloo::timers::callback::Timeout::new(100, move || {
+                            let terminal_id = format!("xterm-{}", uuid);
+                            let init_script = format!(r#"
+                                if (!window.terminals) {{
+                                    window.terminals = {{}};
+                                }}
+                                
+                                const termElement = document.getElementById('{}');
+                                if (termElement && window.Terminal) {{
+                                    // Create terminal instance
+                                    const term = new Terminal({{
+                                        theme: {{
+                                            background: '#0A0A0A',
+                                            foreground: '#00FF41',
+                                            cursor: '#00FF41',
+                                            cursorAccent: '#0A0A0A',
+                                            selection: 'rgba(0, 255, 65, 0.3)',
+                                        }},
+                                        fontFamily: 'JetBrains Mono, monospace',
+                                        fontSize: 14,
+                                        cursorBlink: true,
+                                        cursorStyle: 'block',
+                                    }});
+                                    
+                                    // Open terminal in element
+                                    term.open(termElement);
+                                    
+                                    // Fit addon if available
+                                    if (window.FitAddon) {{
+                                        const fitAddon = new FitAddon.FitAddon();
+                                        term.loadAddon(fitAddon);
+                                        fitAddon.fit();
+                                    }}
+                                    
+                                    // Store terminal instance
+                                    window.terminals['{}'] = term;
+                                    
+                                    // Handle input
+                                    term.onData((data) => {{
+                                        // Send input data to Rust
+                                        window.ttyInput = data;
+                                        window.ttyInputUuid = '{}';
+                                        window.dispatchEvent(new CustomEvent('ttyinput'));
+                                    }});
+                                    
+                                    // Welcome message
+                                    term.writeln('🦄 UNIC0RN TTY CONNECTED');
+                                    term.writeln('');
+                                    term.write('$ ');
+                                    
+                                    console.log('✅ Terminal initialized for {}');
+                                }}
+                            "#, terminal_id, uuid, uuid_for_input, uuid);
+                            
+                            let _ = eval(&init_script);
+                            
+                            // Set up input handler
+                            let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
+                                if let Some(window) = web_sys::window() {
+                                    let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
+                                    let input_str = input.as_string().unwrap_or_default();
+                                    let input_bytes = input_str.as_bytes().to_vec();
+                                    link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                }
+                            }) as Box<dyn FnMut(_)>);
+                            
+                            if let Some(window) = web_sys::window() {
+                                let _ = window.add_event_listener_with_callback(
+                                    "ttyinput",
+                                    closure.as_ref().unchecked_ref()
+                                );
+                            }
+                            closure.forget();
+                        }).forget();
                     }
                 }
                 false
@@ -387,6 +473,18 @@ impl Component for App {
                     if let Ok(data) = serde_cbor::to_vec(&msg) {
                         let _ = ws.send_with_u8_array(&data);
                         web_sys::console::log_1(&format!("🔌 Detaching TTY from {}", uuid).into());
+                        
+                        // Clean up xterm.js instance
+                        let cleanup_script = format!(r#"
+                            if (window.terminals && window.terminals['{}']) {{
+                                const term = window.terminals['{}'];
+                                term.dispose();
+                                delete window.terminals['{}'];
+                                console.log('🔌 Terminal disposed for {}');
+                            }}
+                        "#, uuid, uuid, uuid, uuid);
+                        
+                        let _ = eval(&cleanup_script);
                     }
                 }
                 self.tty_attached = None;
@@ -404,10 +502,24 @@ impl Component for App {
             }
 
             Msg::TTYOutputReceived(uuid, data) => {
-                // Handle TTY output - will be connected to xterm.js
-                web_sys::console::log_1(&format!("🔌 TTY output for {}: {} bytes", uuid, data.len()).into());
-                // TODO: Write to xterm.js terminal
-                true
+                // Write output to xterm.js terminal
+                if let Ok(text) = String::from_utf8(data.clone()) {
+                    let escaped_text = text
+                        .replace("\\", "\\\\")
+                        .replace("'", "\\'")
+                        .replace("\n", "\\n")
+                        .replace("\r", "\\r");
+                    
+                    let write_script = format!(r#"
+                        if (window.terminals && window.terminals['{}']) {{
+                            const term = window.terminals['{}'];
+                            term.write('{}');
+                        }}
+                    "#, uuid, uuid, escaped_text);
+                    
+                    let _ = eval(&write_script);
+                }
+                false
             }
             
             Msg::StopApp(uuid) => {
