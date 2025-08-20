@@ -243,6 +243,10 @@ async fn handle_client_message(
             // Reset output index since we're starting fresh
             output_last_index.write().await.insert(uuid, 0);
 
+            // Debug: Log TTY subscription status
+            tracing::info!("🔍 Starting app {}, TTY attached: {}", 
+                uuid, tty_subscriptions.contains(&uuid));
+
             // Check if this is a Python app
             let app_info = match state.repository.get_app(uuid).await {
                 Ok(info) => info,

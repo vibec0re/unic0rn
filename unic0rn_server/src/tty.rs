@@ -53,6 +53,8 @@ impl InteractivePipe {
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Pipe closed"));
         }
         
+        tracing::info!("📥 TTY received {} bytes from UI: {:?}", data.len(), data);
+        
         // Process each byte
         for &byte in data {
             // Handle backspace (0x7F DEL or 0x08 BS)
@@ -63,33 +65,47 @@ impl InteractivePipe {
                     line_buf.pop();
                     // Echo backspace sequence to UI: move back, space, move back
                     let _ = self.output_sender.send((self.app_uuid, vec![0x08, b' ', 0x08]));
-                    tracing::debug!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
+                    tracing::info!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
                 }
             }
             // Handle Enter/Return (CR or LF)
             else if byte == 13 || byte == 10 {
                 let mut line_buf = self.line_buffer.lock().unwrap();
                 
-                // Add newline to complete the line
-                line_buf.push(b'\n');
-                
-                // Move complete line to input buffer for Python
-                {
+                // Don't add empty lines if buffer is empty (initial Enter press)
+                if line_buf.is_empty() {
+                    // Just echo newline for empty input
+                    let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
+                    
+                    // Send empty line with just newline to Python
                     let mut input_buf = self.input_buffer.lock().unwrap();
-                    input_buf.extend(line_buf.iter());
-                    tracing::info!("↩️ Line complete: {:?} - sent to Python stdin", 
-                        String::from_utf8_lossy(&line_buf));
+                    input_buf.push_back(b'\n');
+                    
+                    // Wake any waiting readers
+                    self.input_notify.notify_one();
+                    tracing::info!("↩️ Empty line - sent newline to Python");
+                } else {
+                    // Add newline to complete the line
+                    line_buf.push(b'\n');
+                    
+                    // Move complete line to input buffer for Python
+                    {
+                        let mut input_buf = self.input_buffer.lock().unwrap();
+                        input_buf.extend(line_buf.iter());
+                        tracing::info!("↩️ Line complete: {:?} - sent to Python stdin", 
+                            String::from_utf8_lossy(&line_buf));
+                    }
+                    
+                    // Clear line buffer for next line
+                    line_buf.clear();
+                    
+                    // Echo newline to UI
+                    let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
+                    
+                    // Wake any waiting readers
+                    self.input_notify.notify_one();
+                    tracing::info!("🔔 Notified waiting readers");
                 }
-                
-                // Clear line buffer for next line
-                line_buf.clear();
-                
-                // Echo newline to UI
-                let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
-                
-                // Wake any waiting readers
-                self.input_notify.notify_one();
-                tracing::info!("🔔 Notified waiting readers");
             }
             // Handle normal characters
             else {
@@ -100,7 +116,7 @@ impl InteractivePipe {
                 // Echo character back to UI immediately
                 let _ = self.output_sender.send((self.app_uuid, vec![byte]));
                 
-                tracing::debug!("📝 Added '{}' to line buffer, {} chars total", 
+                tracing::info!("📝 Added '{}' to line buffer, {} chars total", 
                     byte as char, line_buf.len());
             }
         }
