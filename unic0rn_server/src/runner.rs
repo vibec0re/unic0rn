@@ -677,6 +677,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
 
         impl AsyncWrite for StreamWriter {
@@ -689,6 +690,11 @@ impl WasmRunner {
                 let repository = self.repository.clone();
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
+
+                // If we have a TTY pipe, also send output there for history
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                }
 
                 // Write directly to repository for persistence!
                 tokio::spawn(async move {
@@ -718,12 +724,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         // Create AsyncStdoutStream wrappers for streaming output
@@ -832,6 +840,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
         
         impl AsyncWrite for StreamWriter {
@@ -844,6 +853,11 @@ impl WasmRunner {
                 let repository = self.repository.clone();
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
+                
+                // If we have a TTY pipe, also send output there for history
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                }
                 
                 tokio::spawn(async move {
                     debug!("🐍 STREAMING {} bytes from Python!", data.len());
@@ -872,12 +886,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
         
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
         
         let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
@@ -984,6 +1000,7 @@ impl WasmRunner {
             repository: Arc<crate::repository::Repository>,
             uuid: Uuid,
             output_type: OutputType,
+            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
         }
 
         impl AsyncWrite for StreamWriter {
@@ -996,6 +1013,11 @@ impl WasmRunner {
                 let repository = self.repository.clone();
                 let uuid = self.uuid;
                 let output_type = self.output_type.clone();
+
+                // If we have a TTY pipe, also send output there for history
+                if let Some(ref pipe) = self.tty_pipe {
+                    pipe.send_output(data.clone());
+                }
 
                 // Write directly to repository for real-time streaming!
                 tokio::spawn(async move {
@@ -1025,12 +1047,14 @@ impl WasmRunner {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stdout,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         let stderr_writer = StreamWriter {
             repository: repository.clone(),
             uuid,
             output_type: OutputType::Stderr,
+            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
         };
 
         // Create AsyncStdoutStream wrappers for streaming output

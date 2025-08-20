@@ -52,7 +52,7 @@ impl InteractivePipe {
     }
     
     /// Send output to UI and save to history
-    fn send_output(&self, data: Vec<u8>) {
+    pub fn send_output(&self, data: Vec<u8>) {
         // Save to history
         self.output_history.lock().unwrap().extend(&data);
         // Send to UI
