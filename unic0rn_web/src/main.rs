@@ -319,7 +319,7 @@ impl Component for App {
             }
 
             Msg::SelectApp(uuid) => {
-                // Dispose all existing terminals when switching apps
+                // Dispose all existing terminals and handlers when switching apps
                 let cleanup_all_script = r#"
                     if (window.terminals) {
                         console.log('🧹 Disposing all terminals before switching apps');
@@ -328,6 +328,15 @@ impl Component for App {
                             term.dispose();
                         }
                         window.terminals = {};
+                    }
+                    
+                    // Remove all event handlers
+                    if (window.ttyHandlers) {
+                        for (const [id, handler] of Object.entries(window.ttyHandlers)) {
+                            window.removeEventListener('ttyinput', handler);
+                            console.log(`  Removed handler for ${id}`);
+                        }
+                        window.ttyHandlers = {};
                     }
                 "#;
                 let _ = eval(cleanup_all_script);
@@ -440,11 +449,22 @@ impl Component for App {
                                     window.terminals = {{}};
                                 }}
                                 
+                                if (!window.ttyHandlers) {{
+                                    window.ttyHandlers = {{}};
+                                }}
+                                
                                 // Clean up any existing terminal for this app
                                 if (window.terminals['{}']) {{
                                     console.log('🧹 Disposing existing terminal');
                                     window.terminals['{}'].dispose();
                                     delete window.terminals['{}'];
+                                }}
+                                
+                                // Remove old event handler if exists
+                                if (window.ttyHandlers['{}']) {{
+                                    window.removeEventListener('ttyinput', window.ttyHandlers['{}']);
+                                    delete window.ttyHandlers['{}'];
+                                    console.log('🧹 Removed old ttyinput handler for {}');
                                 }}
                                 
                                 const termElement = document.getElementById('{}');
@@ -478,6 +498,13 @@ impl Component for App {
                                     // Store terminal instance
                                     window.terminals['{}'] = term;
                                     
+                                    // Create handler function for this UUID
+                                    window.ttyHandlers['{}'] = function(e) {{
+                                        if (window.ttyInputUuid === '{}') {{
+                                            // This event is for our terminal
+                                        }}
+                                    }};
+                                    
                                     // Handle input - send to server, let server echo back
                                     term.onData((data) => {{
                                         // Just send input to server - no local echo
@@ -491,33 +518,42 @@ impl Component for App {
                                     
                                     console.log('✅ Terminal initialized for {}');
                                 }}
-                            "#, uuid, uuid, uuid, terminal_id, uuid, uuid_for_input, uuid);
+                            "#, uuid, uuid, uuid, uuid, uuid, uuid, uuid, terminal_id, uuid, uuid, uuid, uuid_for_input, uuid);
                             
                             let _ = eval(&init_script);
                             
-                            // Flush any buffered TTY output after terminal init
-                            if let Some(buffer_data) = buffered_data {
-                                web_sys::console::log_1(&format!("📤 Flushing {} buffered TTY messages for {}", buffer_data.len(), uuid).into());
-                                for data in buffer_data {
-                                    let encoded = base64::encode(&data);
-                                    let flush_script = format!(r#"
-                                        if (window.terminals && window.terminals['{}']) {{
-                                            const term = window.terminals['{}'];
-                                            const binaryString = atob('{}');
-                                            term.write(binaryString);
-                                        }}
-                                    "#, uuid, uuid, encoded);
-                                    let _ = eval(&flush_script);
+                            // Flush any buffered TTY output after terminal init  
+                            // Wait a bit for terminal to be fully ready
+                            gloo::timers::callback::Timeout::new(50, move || {
+                                if let Some(buffer_data) = buffered_data {
+                                    web_sys::console::log_1(&format!("📤 Flushing {} buffered TTY messages for {}", buffer_data.len(), uuid).into());
+                                    for data in buffer_data {
+                                        let encoded = base64::encode(&data);
+                                        let flush_script = format!(r#"
+                                            if (window.terminals && window.terminals['{}']) {{
+                                                const term = window.terminals['{}'];
+                                                const binaryString = atob('{}');
+                                                term.write(binaryString);
+                                            }}
+                                        "#, uuid, uuid, encoded);
+                                        let _ = eval(&flush_script);
+                                    }
                                 }
-                            }
+                            }).forget();
                             
-                            // Set up input handler
+                            // Set up input handler with UUID filtering
                             let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
                                 if let Some(window) = web_sys::window() {
-                                    let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
-                                    let input_str = input.as_string().unwrap_or_default();
-                                    let input_bytes = input_str.as_bytes().to_vec();
-                                    link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                    let uuid_val = js_sys::Reflect::get(&window, &"ttyInputUuid".into()).unwrap();
+                                    // Only process if this event is for our UUID
+                                    if let Some(event_uuid_str) = uuid_val.as_string() {
+                                        if event_uuid_str == uuid_for_input.to_string() {
+                                            let input = js_sys::Reflect::get(&window, &"ttyInput".into()).unwrap();
+                                            let input_str = input.as_string().unwrap_or_default();
+                                            let input_bytes = input_str.as_bytes().to_vec();
+                                            link.send_message(Msg::TTYInput(uuid_for_input, input_bytes));
+                                        }
+                                    }
                                 }
                             }) as Box<dyn FnMut(_)>);
                             
