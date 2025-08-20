@@ -494,6 +494,10 @@ impl Component for App {
                                         allowProposedApi: true,  // Enable proposed APIs
                                         unicode11: true,  // Full Unicode 11 support
                                         fontVariantLigatures: 'none',  // NO LIGATURES!!!
+                                        cols: 80,  // Standard terminal width
+                                        rows: 24,  // Standard terminal height
+                                        scrollback: 1000,  // Keep history
+                                        wordSeparator: ' ()[]{{}}\\t',  // Word boundary chars
                                     }});
                                     
                                     // Open terminal in element
@@ -503,7 +507,16 @@ impl Component for App {
                                     if (window.FitAddon) {{
                                         const fitAddon = new FitAddon.FitAddon();
                                         term.loadAddon(fitAddon);
-                                        fitAddon.fit();
+                                        // Delay fit to ensure terminal is properly sized
+                                        setTimeout(() => {{
+                                            fitAddon.fit();
+                                            console.log(`📐 Terminal fitted: ${{term.cols}}x${{term.rows}}`);
+                                        }}, 100);
+                                        
+                                        // Refit on window resize
+                                        window.addEventListener('resize', () => {{
+                                            fitAddon.fit();
+                                        }});
                                     }}
                                     
                                     // Store terminal instance
