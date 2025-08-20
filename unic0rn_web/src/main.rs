@@ -422,21 +422,10 @@ impl Component for App {
                                     // Store terminal instance
                                     window.terminals['{}'] = term;
                                     
-                                    // Handle input with local echo
+                                    // Handle input - send to server, let server echo back
                                     term.onData((data) => {{
-                                        // Handle special characters
-                                        if (data === '\x7F' || data === '\b' || data === '\x08') {{
-                                            // Backspace - move cursor back, write space, move back again
-                                            term.write('\b \b');
-                                        }} else if (data === '\r') {{
-                                            // Enter key - write newline
-                                            term.write('\r\n');
-                                        }} else {{
-                                            // Normal character - echo it
-                                            term.write(data);
-                                        }}
-                                        
-                                        // Send input data to Rust
+                                        // Just send input to server - no local echo
+                                        // The server will send back what should be displayed
                                         window.ttyInput = data;
                                         window.ttyInputUuid = '{}';
                                         window.dispatchEvent(new CustomEvent('ttyinput'));
