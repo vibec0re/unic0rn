@@ -482,7 +482,7 @@ impl Component for App {
                                             brightGreen: '#33FF00',
                                             brightCyan: '#00FFFF',
                                         }},
-                                        fontFamily: '"Anonymous Pro", "Overpass Mono", "IBM Plex Mono", "Roboto Mono", "Courier Prime", "Noto Color Emoji", "Apple Color Emoji", monospace',
+                                        fontFamily: '"IBM Plex Mono", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Anonymous Pro", "Overpass Mono", monospace',
                                         fontSize: 15,
                                         fontWeight: '700',
                                         fontWeightBold: '900',
