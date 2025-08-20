@@ -19,7 +19,7 @@ pub struct InteractivePipe {
     line_buffer: Arc<Mutex<Vec<u8>>>,
     
     /// Channel to send stdout/stderr data to WebUI
-    output_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>,
+    output_sender: Arc<Mutex<mpsc::UnboundedSender<(Uuid, Vec<u8>)>>>,
     
     /// App UUID for routing output
     app_uuid: Uuid,
@@ -40,7 +40,7 @@ impl InteractivePipe {
         Self {
             input_buffer: Arc::new(Mutex::new(VecDeque::new())),
             line_buffer: Arc::new(Mutex::new(Vec::new())),
-            output_sender,
+            output_sender: Arc::new(Mutex::new(output_sender)),
             app_uuid,
             input_notify: Arc::new(Notify::new()),
             closed: Arc::new(Mutex::new(false)),
@@ -64,7 +64,7 @@ impl InteractivePipe {
                     // Remove last character from line buffer
                     line_buf.pop();
                     // Echo backspace sequence to UI: move back, space, move back
-                    let _ = self.output_sender.send((self.app_uuid, vec![0x08, b' ', 0x08]));
+                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![0x08, b' ', 0x08]));
                     tracing::info!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
                 }
             }
@@ -92,7 +92,7 @@ impl InteractivePipe {
                     // Empty tab - just indent
                     line_buf.push(b'\t');
                     // Echo spaces for visual indent (4 spaces)
-                    let _ = self.output_sender.send((self.app_uuid, vec![b' ', b' ', b' ', b' ']));
+                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b' ', b' ', b' ', b' ']));
                 }
             }
             // Handle Enter/Return (CR or LF)
@@ -102,7 +102,7 @@ impl InteractivePipe {
                 // Don't add empty lines if buffer is empty (initial Enter press)
                 if line_buf.is_empty() {
                     // Just echo newline for empty input
-                    let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
+                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b'\r', b'\n']));
                     
                     // Send empty line with just newline to Python
                     let mut input_buf = self.input_buffer.lock().unwrap();
@@ -127,7 +127,7 @@ impl InteractivePipe {
                     line_buf.clear();
                     
                     // Echo newline to UI
-                    let _ = self.output_sender.send((self.app_uuid, vec![b'\r', b'\n']));
+                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b'\r', b'\n']));
                     
                     // Wake any waiting readers
                     self.input_notify.notify_one();
@@ -141,7 +141,7 @@ impl InteractivePipe {
                 line_buf.push(byte);
                 
                 // Echo character back to UI immediately
-                let _ = self.output_sender.send((self.app_uuid, vec![byte]));
+                let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![byte]));
                 
                 tracing::info!("📝 Added '{}' to line buffer, {} chars total", 
                     byte as char, line_buf.len());
@@ -149,6 +149,12 @@ impl InteractivePipe {
         }
         
         Ok(())
+    }
+    
+    /// Update the output sender (for reconnection after browser reload)
+    pub fn update_output_sender(&self, new_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
+        *self.output_sender.lock().unwrap() = new_sender;
+        tracing::info!("🔌 Updated TTY output sender for app {}", self.app_uuid);
     }
     
     /// Close the pipe
@@ -198,7 +204,7 @@ impl Write for InteractivePipe {
         }
         
         // Send output data to WebUI via channel
-        if let Err(_) = self.output_sender.send((self.app_uuid, buf.to_vec())) {
+        if let Err(_) = self.output_sender.lock().unwrap().send((self.app_uuid, buf.to_vec())) {
             tracing::warn!("⚠️ TTY output channel closed for app {}", self.app_uuid);
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Output channel closed"));
         }

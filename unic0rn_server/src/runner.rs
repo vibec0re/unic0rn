@@ -1121,6 +1121,24 @@ impl WasmRunner {
             .map(|app| app.interactive_pipe.is_some())
             .unwrap_or(false)
     }
+    
+    /// Update the TTY output channel for a running app (for reconnection)
+    pub async fn update_tty_output(&self, uuid: Uuid, output_tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) -> Result<(), AppError> {
+        let running_apps = self.running_apps.read().await;
+        
+        if let Some(app) = running_apps.get(&uuid) {
+            if let Some(ref pipe) = app.interactive_pipe {
+                // Update the output sender in the pipe
+                pipe.update_output_sender(output_tx);
+                tracing::info!("✅ Updated TTY output channel for app {}", uuid);
+                Ok(())
+            } else {
+                Err(AppError::Internal(format!("App {} has no TTY", uuid)))
+            }
+        } else {
+            Err(AppError::NotFound(uuid))
+        }
+    }
 
     /// Start a WASI app with interactive TTY support
     pub async fn start_interactive_app(

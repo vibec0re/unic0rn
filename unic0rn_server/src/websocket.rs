@@ -211,6 +211,12 @@ async fn handle_client_message(
                         if is_interactive && state.runner.has_tty(app.metadata.uuid).await {
                             tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on reload", app.metadata.uuid);
                             tty_subscriptions.insert(app.metadata.uuid);
+                            
+                            // Update the TTY output channel to this new WebSocket's channel
+                            if let Err(e) = state.runner.update_tty_output(app.metadata.uuid, tty_output_tx.clone()).await {
+                                tracing::warn!("⚠️ Failed to update TTY output channel: {}", e);
+                            }
+                            
                             let _ = tx.send(ServerMessage::TTYAttached { uuid: app.metadata.uuid }).await;
                         }
                     }
@@ -461,6 +467,12 @@ async fn handle_client_message(
                         if is_interactive && state.runner.has_tty(uuid).await {
                             tracing::info!("🔌 Auto re-attaching TTY for interactive Python app {} on subscribe", uuid);
                             tty_subscriptions.insert(uuid);
+                            
+                            // Update the TTY output channel to this new WebSocket's channel
+                            if let Err(e) = state.runner.update_tty_output(uuid, tty_output_tx.clone()).await {
+                                tracing::warn!("⚠️ Failed to update TTY output channel: {}", e);
+                            }
+                            
                             let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
                         }
                     }
@@ -729,6 +741,12 @@ async fn handle_client_message(
             
             if has_tty {
                 tty_subscriptions.insert(uuid);
+                
+                // Update the TTY output channel to this WebSocket's channel
+                if let Err(e) = state.runner.update_tty_output(uuid, tty_output_tx.clone()).await {
+                    tracing::warn!("⚠️ Failed to update TTY output channel: {}", e);
+                }
+                
                 let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
                 tracing::info!("✅ TTY successfully attached for app {}", uuid);
             } else {
