@@ -246,6 +246,8 @@ impl WasmRunner {
         wasi_builder.env("UCRN_STAGE", "manifest");
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
+        wasi_builder.env("PYTHONIOENCODING", "utf-8");
+        wasi_builder.env("PYTHONUTF8", "1");
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime", 
             DirPerms::READ, FilePerms::READ)
             .map_err(|e| AppError::Internal(format!("Failed to mount runtime: {}", e)))?;
@@ -925,6 +927,10 @@ impl WasmRunner {
         wasi_builder.env("PYTHONHOME", "/runtime");
         wasi_builder.env("PYTHONPATH", "/runtime/lib/python3.13:/runtime:/storage");
         wasi_builder.env("PYTHONDONTWRITEBYTECODE", "1");  // Don't try to write .pyc files in WASI
+        wasi_builder.env("PYTHONIOENCODING", "utf-8");  // Force UTF-8 for stdin/stdout/stderr
+        wasi_builder.env("PYTHONUTF8", "1");  // Enable UTF-8 mode
+        wasi_builder.env("LANG", "en_US.UTF-8");  // Set locale to UTF-8
+        wasi_builder.env("LC_ALL", "en_US.UTF-8");  // Force all locale settings to UTF-8
         wasi_builder.env("UCRN_STAGE", "main");
         
         // Mount Python runtime directory (WASI doesn't have EXECUTE perms)
