@@ -198,9 +198,17 @@ impl Component for App {
                             let write_script = format!(r#"
                                 if (window.terminals && window.terminals['{}']) {{
                                     const term = window.terminals['{}'];
-                                    // Decode base64 and write raw bytes
+                                    // Decode base64 to UTF-8 string properly
                                     const binaryString = atob('{}');
-                                    term.write(binaryString);
+                                    // Convert binary string to Uint8Array
+                                    const bytes = new Uint8Array(binaryString.length);
+                                    for (let i = 0; i < binaryString.length; i++) {{
+                                        bytes[i] = binaryString.charCodeAt(i);
+                                    }}
+                                    // Decode UTF-8 bytes to string
+                                    const decoder = new TextDecoder('utf-8');
+                                    const text = decoder.decode(bytes);
+                                    term.write(text);
                                 }}
                             "#, uuid, uuid, encoded);
                             
@@ -528,7 +536,15 @@ impl Component for App {
                                             if (window.terminals && window.terminals['{}']) {{
                                                 const term = window.terminals['{}'];
                                                 const binaryString = atob('{}');
-                                                term.write(binaryString);
+                                                // Convert binary string to Uint8Array
+                                                const bytes = new Uint8Array(binaryString.length);
+                                                for (let i = 0; i < binaryString.length; i++) {{
+                                                    bytes[i] = binaryString.charCodeAt(i);
+                                                }}
+                                                // Decode UTF-8 bytes to string
+                                                const decoder = new TextDecoder('utf-8');
+                                                const text = decoder.decode(bytes);
+                                                term.write(text);
                                             }}
                                         "#, uuid, uuid, encoded);
                                         let _ = eval(&flush_script);
@@ -644,7 +660,15 @@ impl Component for App {
                             const term = window.terminals['{}'];
                             // Decode base64 and write raw bytes
                             const binaryString = atob('{}');
-                            term.write(binaryString);
+                            // Convert binary string to Uint8Array
+                            const bytes = new Uint8Array(binaryString.length);
+                            for (let i = 0; i < binaryString.length; i++) {{
+                                bytes[i] = binaryString.charCodeAt(i);
+                            }}
+                            // Decode UTF-8 bytes to string
+                            const decoder = new TextDecoder('utf-8');
+                            const text = decoder.decode(bytes);
+                            term.write(text);
                         }}
                     "#, uuid, uuid, encoded);
                     let _ = eval(&write_script);
