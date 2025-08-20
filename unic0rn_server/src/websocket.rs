@@ -266,6 +266,18 @@ async fn handle_client_message(
             // Start based on runtime type
             let start_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
+                    // Auto-attach TTY for interactive Python apps (like REPL)
+                    let is_interactive = app_info.metadata.script_name
+                        .as_ref()
+                        .map(|name| name.contains("repl") || name.contains("interactive"))
+                        .unwrap_or(false);
+                    
+                    if is_interactive && !tty_subscriptions.contains(&uuid) {
+                        tracing::info!("🔌 Auto-attaching TTY for interactive Python app {}", uuid);
+                        tty_subscriptions.insert(uuid);
+                        let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+                    }
+                    
                     // For Python apps, start with Python runtime
                     // Check if TTY is attached for this app
                     let tty_tx = if tty_subscriptions.contains(&uuid) {
@@ -548,6 +560,18 @@ async fn handle_client_message(
             // Restart based on runtime type
             let restart_result = match app_info.metadata.runtime_type {
                 unic0rn_data::RuntimeType::PythonScript => {
+                    // Auto-attach TTY for interactive Python apps (like REPL)
+                    let is_interactive = app_info.metadata.script_name
+                        .as_ref()
+                        .map(|name| name.contains("repl") || name.contains("interactive"))
+                        .unwrap_or(false);
+                    
+                    if is_interactive && !tty_subscriptions.contains(&uuid) {
+                        tracing::info!("🔌 Auto-attaching TTY for interactive Python app {}", uuid);
+                        tty_subscriptions.insert(uuid);
+                        let _ = tx.send(ServerMessage::TTYAttached { uuid }).await;
+                    }
+                    
                     // For Python apps, restart with Python runtime
                     // Check if TTY is attached for this app
                     let tty_tx = if tty_subscriptions.contains(&uuid) {
