@@ -1129,8 +1129,12 @@ impl WasmRunner {
         if let Some(app) = running_apps.get(&uuid) {
             if let Some(ref pipe) = app.interactive_pipe {
                 // Update the output sender in the pipe
-                pipe.update_output_sender(output_tx);
-                tracing::info!("✅ Updated TTY output channel for app {}", uuid);
+                pipe.update_output_sender(output_tx.clone());
+                
+                // Replay terminal history to the new connection
+                pipe.replay_to(&output_tx);
+                
+                tracing::info!("✅ Updated TTY output channel and replayed history for app {}", uuid);
                 Ok(())
             } else {
                 Err(AppError::Internal(format!("App {} has no TTY", uuid)))

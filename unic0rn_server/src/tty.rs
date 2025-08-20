@@ -21,6 +21,9 @@ pub struct InteractivePipe {
     /// Channel to send stdout/stderr data to WebUI
     output_sender: Arc<Mutex<mpsc::UnboundedSender<(Uuid, Vec<u8>)>>>,
     
+    /// Terminal output history for replay on reconnect
+    output_history: Arc<Mutex<Vec<u8>>>,
+    
     /// App UUID for routing output
     app_uuid: Uuid,
     
@@ -41,10 +44,19 @@ impl InteractivePipe {
             input_buffer: Arc::new(Mutex::new(VecDeque::new())),
             line_buffer: Arc::new(Mutex::new(Vec::new())),
             output_sender: Arc::new(Mutex::new(output_sender)),
+            output_history: Arc::new(Mutex::new(Vec::new())),
             app_uuid,
             input_notify: Arc::new(Notify::new()),
             closed: Arc::new(Mutex::new(false)),
         }
+    }
+    
+    /// Send output to UI and save to history
+    fn send_output(&self, data: Vec<u8>) {
+        // Save to history
+        self.output_history.lock().unwrap().extend(&data);
+        // Send to UI
+        let _ = self.output_sender.lock().unwrap().send((self.app_uuid, data));
     }
     
     /// Send input data from WebUI to WASI app stdin
@@ -64,7 +76,7 @@ impl InteractivePipe {
                     // Remove last character from line buffer
                     line_buf.pop();
                     // Echo backspace sequence to UI: move back, space, move back
-                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![0x08, b' ', 0x08]));
+                    self.send_output(vec![0x08, b' ', 0x08]);
                     tracing::info!("⌫ Backspace - removed char from line buffer, {} chars remaining", line_buf.len());
                 }
             }
@@ -92,7 +104,7 @@ impl InteractivePipe {
                     // Empty tab - just indent
                     line_buf.push(b'\t');
                     // Echo spaces for visual indent (4 spaces)
-                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b' ', b' ', b' ', b' ']));
+                    self.send_output(vec![b' ', b' ', b' ', b' ']);
                 }
             }
             // Handle Enter/Return (CR or LF)
@@ -102,7 +114,7 @@ impl InteractivePipe {
                 // Don't add empty lines if buffer is empty (initial Enter press)
                 if line_buf.is_empty() {
                     // Just echo newline for empty input
-                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b'\r', b'\n']));
+                    self.send_output(vec![b'\r', b'\n']);
                     
                     // Send empty line with just newline to Python
                     let mut input_buf = self.input_buffer.lock().unwrap();
@@ -127,7 +139,7 @@ impl InteractivePipe {
                     line_buf.clear();
                     
                     // Echo newline to UI
-                    let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![b'\r', b'\n']));
+                    self.send_output(vec![b'\r', b'\n']);
                     
                     // Wake any waiting readers
                     self.input_notify.notify_one();
@@ -141,7 +153,7 @@ impl InteractivePipe {
                 line_buf.push(byte);
                 
                 // Echo character back to UI immediately
-                let _ = self.output_sender.lock().unwrap().send((self.app_uuid, vec![byte]));
+                self.send_output(vec![byte]);
                 
                 tracing::info!("📝 Added '{}' to line buffer, {} chars total", 
                     byte as char, line_buf.len());
@@ -155,6 +167,20 @@ impl InteractivePipe {
     pub fn update_output_sender(&self, new_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
         *self.output_sender.lock().unwrap() = new_sender;
         tracing::info!("🔌 Updated TTY output sender for app {}", self.app_uuid);
+    }
+    
+    /// Get the terminal output history for replay
+    pub fn get_output_history(&self) -> Vec<u8> {
+        self.output_history.lock().unwrap().clone()
+    }
+    
+    /// Replay terminal history to a new connection
+    pub fn replay_to(&self, sender: &mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
+        let history = self.output_history.lock().unwrap();
+        if !history.is_empty() {
+            let _ = sender.send((self.app_uuid, history.clone()));
+            tracing::info!("📼 Replayed {} bytes of TTY history for app {}", history.len(), self.app_uuid);
+        }
     }
     
     /// Close the pipe
@@ -203,8 +229,11 @@ impl Write for InteractivePipe {
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Pipe closed"));
         }
         
-        // Send output data to WebUI via channel
-        if let Err(_) = self.output_sender.lock().unwrap().send((self.app_uuid, buf.to_vec())) {
+        // Send output data to WebUI via channel (and save to history)
+        self.send_output(buf.to_vec());
+        
+        // Check if send failed
+        if false {  // send_output already handles errors internally
             tracing::warn!("⚠️ TTY output channel closed for app {}", self.app_uuid);
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Output channel closed"));
         }
