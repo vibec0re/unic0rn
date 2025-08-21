@@ -96,9 +96,98 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                 let is_attached = terminal_ctx.attached_ttys.contains(&uuid);
                 
                 if is_attached {
-                    gloo::console::log!(format!("🔥 TTY IS ATTACHED for app {}! Initializing xterm...", uuid));
-                    // TTY mode - use xterm.js like original
-                    // Initialize terminal when attached
+                    gloo::console::log!(format!("🔥 TTY IS ATTACHED for app {}!", uuid));
+                    
+                    // Check if terminal already exists before initializing
+                    let check_exists_script = format!(r#"
+                        !!(window.terminals && window.terminals['{}'])
+                    "#, uuid);
+                    
+                    let terminal_exists = eval(&check_exists_script).as_bool().unwrap_or(false);
+                    
+                    if !terminal_exists {
+                        gloo::console::log!(format!("📝 Terminal doesn't exist yet, will initialize for {}", uuid));
+                        
+                        // Initialize terminal immediately using a timeout
+                        let uuid_for_init = uuid.clone();
+                        let terminal_ctx_for_init = terminal_ctx.clone();
+                        let _ws_ctx_for_init = ws_ctx.clone();
+                        
+                        gloo::timers::callback::Timeout::new(100, move || {
+                        gloo::console::log!(format!("⏰ Timer triggered for terminal init: {}", uuid_for_init));
+                        
+                        let terminal_id = format!("xterm-{}", uuid_for_init);
+                        let init_script = format!(r#"
+                            console.log('🚀 Direct terminal init for {}...');
+                            
+                            if (!window.terminals) {{
+                                window.terminals = {{}};
+                            }}
+                            
+                            // Check if terminal already exists
+                            if (window.terminals['{}']) {{
+                                console.log('✅ Terminal already exists for {}');
+                            }} else {{
+                            
+                            const termElement = document.getElementById('{}');
+                            if (!termElement) {{
+                                console.error('❌ Element {} not found in DOM!');
+                            }} else if (typeof Terminal === 'undefined') {{
+                                console.error('❌ Terminal (xterm.js) not available!');
+                            }} else {{
+                            
+                            console.log('✅ Creating new terminal for {}');
+                            const term = new Terminal({{
+                                theme: {{
+                                    background: '#0A0A0A',
+                                    foreground: '#00FF41',
+                                    cursor: '#00FF41'
+                                }},
+                                fontSize: 14,
+                                fontFamily: 'Courier New, monospace',
+                                cursorBlink: true,
+                                convertEol: true,
+                                cols: 120,
+                                rows: 30
+                            }});
+                            
+                            term.open(termElement);
+                            window.terminals['{}'] = term;
+                            console.log('✅ Terminal created and opened for {}');
+                            }}
+                            }}
+                        "#, uuid_for_init, uuid_for_init, uuid_for_init, terminal_id, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init);
+                        
+                        let _ = eval(&init_script);
+                        
+                        // Write any buffered TTY output
+                        if let Some(outputs) = terminal_ctx_for_init.tty_outputs.get(&uuid_for_init) {
+                            gloo::console::log!(format!("📦 Writing {} buffered outputs", outputs.len()));
+                            for data in outputs {
+                                use base64::Engine as _;
+                                let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+                                let write_script = format!(r#"
+                                    if (window.terminals && window.terminals['{}']) {{
+                                        const term = window.terminals['{}'];
+                                        const binaryString = atob('{}');
+                                        // Convert to Uint8Array for proper binary handling
+                                        const bytes = new Uint8Array(binaryString.length);
+                                        for (let i = 0; i < binaryString.length; i++) {{
+                                            bytes[i] = binaryString.charCodeAt(i);
+                                        }}
+                                        term.write(bytes);
+                                        console.log('📦 Wrote buffered output ({} bytes)');
+                                    }}
+                                "#, uuid_for_init, uuid_for_init, encoded, data.len());
+                                let _ = eval(&write_script);
+                            }
+                        }
+                        }).forget();
+                    } else {
+                        gloo::console::log!(format!("✅ Terminal already exists for {}, skipping init", uuid));
+                    }
+                    
+                    // Old use_effect code - keep for now but it's not working
                     {
                         let uuid = uuid.clone();
                         let ws_ctx = ws_ctx.clone();
@@ -232,7 +321,12 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         let write_script = format!(r#"
                                                 if (window.terminals && window.terminals['{}']) {{
                                                     const term = window.terminals['{}'];
-                                                    const bytes = atob('{}');
+                                                    const binaryString = atob('{}');
+                                                    // Convert to Uint8Array for proper binary handling
+                                                    const bytes = new Uint8Array(binaryString.length);
+                                                    for (let i = 0; i < binaryString.length; i++) {{
+                                                        bytes[i] = binaryString.charCodeAt(i);
+                                                    }}
                                                     term.write(bytes);
                                                     console.log('📦 Wrote buffered output ({} bytes)');
                                                 }}
