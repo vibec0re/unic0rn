@@ -28,7 +28,7 @@ pub enum Route {
 pub fn switch(route: Route) -> Html {
     match route {
         Route::Dashboard => html! { <Dashboard /> },
-        Route::AppDetail { id } => html! { <AppDetail app_id={id} /> },
+        Route::AppDetail { id } => html! { <Dashboard app_id={Some(id)} /> },
         Route::TerminalFullscreen => html! { <TerminalView /> },
         Route::AppTerminal { id } => html! { <TerminalView app_id={id} /> },
         Route::Settings => html! { <Settings /> },

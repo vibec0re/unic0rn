@@ -2,12 +2,44 @@ use yew::prelude::*;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
 use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal};
 
+#[derive(Properties, PartialEq)]
+pub struct DashboardProps {
+    #[prop_or_default]
+    pub app_id: Option<String>,
+}
+
 #[function_component(Dashboard)]
-pub fn dashboard() -> Html {
+pub fn dashboard(props: &DashboardProps) -> Html {
     let app_ctx = use_app_context();
     let ws_ctx = use_websocket();
     let rungroup_ctx = use_rungroup_context();
     let _show_upload = use_state(|| false);
+    
+    // Select app from route if provided, or select first app if at root
+    use_effect_with((props.app_id.clone(), app_ctx.apps.len(), rungroup_ctx.groups.len()), {
+        let app_ctx = app_ctx.clone();
+        let rungroup_ctx = rungroup_ctx.clone();
+        let app_id = props.app_id.clone();
+        move |_| {
+            if let Some(id_str) = &app_id {
+                // Route has an app ID - select it
+                if let Ok(uuid) = id_str.parse::<uuid::Uuid>() {
+                    // Only select if not already selected
+                    if app_ctx.selected_app != Some(uuid) {
+                        app_ctx.dispatch(AppAction::SelectApp(Some(uuid)));
+                    }
+                }
+            } else if app_ctx.selected_app.is_none() && !app_ctx.apps.is_empty() && !rungroup_ctx.groups.is_empty() {
+                // No app in route and no app selected - select first app in first group
+                let first_group = &rungroup_ctx.groups[0].name;
+                if let Some(first_app) = app_ctx.apps.iter()
+                    .find(|a| a.metadata.run_group == *first_group) {
+                    app_ctx.dispatch(AppAction::SelectApp(Some(first_app.metadata.uuid)));
+                }
+            }
+        }
+    });
+    
     
     // Request apps list when connected
     use_effect_with(ws_ctx.connected, {

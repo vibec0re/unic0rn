@@ -105,7 +105,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     <button
                                         onclick={on_stop}
                                         class="cyber-btn danger"
-                                        style="width: 100%; margin-bottom: 0.25rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        style="width: 100%; margin-bottom: 1rem; margin-top: 0.5rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
                                     >
                                         {"[■] STOP"}
                                     </button>
@@ -115,7 +115,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     <button
                                         onclick={on_start}
                                         class="cyber-btn success"
-                                        style="width: 100%; margin-bottom: 0.25rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        style="width: 100%; margin-bottom: 1rem; margin-top: 0.5rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
                                     >
                                         {"[▶] RUN"}
                                     </button>
@@ -127,7 +127,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 html! {
                                     <label
                                         class="cyber-btn"
-                                        style="cursor: pointer; width: 100%; margin-bottom: 0.25rem; text-align: left; display: block; font-size: 0.875rem; padding: 0.5rem 1rem;"
+                                        style="cursor: pointer; width: 100%; margin-bottom: 1rem; text-align: left; display: block; font-size: 0.875rem; padding: 0.5rem 1rem;"
                                     >
                                         {"[⚡] UPDATE"}
                                         <input
@@ -178,7 +178,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     <button
                                         onclick={on_delete}
                                         class="cyber-btn danger"
-                                        style="width: 100%; margin-bottom: 0.25rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        style="width: 100%; margin-bottom: 1rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
                                     >
                                         {"[🗑] DELETE"}
                                     </button>

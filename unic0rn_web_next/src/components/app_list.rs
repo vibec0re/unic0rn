@@ -1,4 +1,6 @@
 use yew::prelude::*;
+use yew_router::prelude::*;
+use crate::router::Route;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
 use crate::types::{AppStatus, ClientMessage};
 use crate::components::UploadModal;
@@ -8,6 +10,7 @@ pub fn app_list() -> Html {
     let app_ctx = use_app_context();
     let ws_ctx = use_websocket();
     let rungroup_ctx = use_rungroup_context();
+    let navigator = use_navigator().unwrap();
     let show_upload = use_state(|| false);
     
     let on_toggle_upload = {
@@ -24,6 +27,7 @@ pub fn app_list() -> Html {
         let app_ctx = app_ctx.clone();
         let rungroup_ctx = rungroup_ctx.clone();
         let ws_ctx = ws_ctx.clone();
+        let navigator = navigator.clone();
         Callback::from(move |uuid: uuid::Uuid| {
             app_ctx.dispatch(AppAction::SelectApp(Some(uuid)));
             // Clear manual RunGroup selection to let app's RunGroup take effect
@@ -32,32 +36,35 @@ pub fn app_list() -> Html {
             ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                 ClientMessage::AttachTTY { uuid }
             ));
+            // Navigate to /app/{uuid}
+            navigator.push(&Route::AppDetail { id: uuid.to_string() });
         })
     };
     
-    // Filter apps by selected RunGroup (priority: manual > app-based)
-    let active_group = if let Some(selected) = &rungroup_ctx.selected_group {
-        Some(selected.clone())
-    } else if let Some(app_uuid) = app_ctx.selected_app {
-        // Get fresh app data to ensure we have current RunGroup
-        app_ctx.apps.iter()
-            .find(|a| a.metadata.uuid == app_uuid)
-            .map(|a| a.metadata.run_group.clone())
-    } else {
-        None
-    };
-    
-    // On initial load, if we have an active group from selected app but no manual selection,
-    // set it as the selected group
+    // Auto-select RunGroup from selected app if no manual selection
+    // This runs once when component mounts or when selected app changes
     {
         let rungroup_ctx_clone = rungroup_ctx.clone();
-        let active_group_clone = active_group.clone();
-        use_effect_with((active_group.clone(), rungroup_ctx.selected_group.clone()), move |_| {
-            if rungroup_ctx_clone.selected_group.is_none() && active_group_clone.is_some() {
-                rungroup_ctx_clone.dispatch(crate::contexts::rungroup_context::RunGroupAction::SelectGroup(active_group_clone));
+        let selected_app_uuid = app_ctx.selected_app;
+        let apps = app_ctx.apps.clone();
+        
+        use_effect_with((selected_app_uuid, apps.len()), move |_| {
+            // Only auto-select if no manual selection exists
+            if rungroup_ctx_clone.selected_group.is_none() {
+                if let Some(app_uuid) = selected_app_uuid {
+                    // Find the app's RunGroup
+                    if let Some(app) = apps.iter().find(|a| a.metadata.uuid == app_uuid) {
+                        let app_group = app.metadata.run_group.clone();
+                        gloo::console::log!(format!("Auto-selecting RunGroup: {}", app_group));
+                        rungroup_ctx_clone.dispatch(crate::contexts::rungroup_context::RunGroupAction::SelectGroup(Some(app_group)));
+                    }
+                }
             }
         });
     }
+    
+    // Get the active group - use selected_group from context as truth
+    let active_group = rungroup_ctx.selected_group.clone();
     
     let filtered_apps: Vec<_> = app_ctx.apps.iter()
         .filter(|app| {
