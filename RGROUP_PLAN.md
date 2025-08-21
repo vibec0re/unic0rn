@@ -23,29 +23,25 @@ RunGroup {
 ### UI Flow
 ```
 [LAUNCHPAD]
-├── [RunGroups ▼]  <- Dropdown selector!
-│   ├── ~SYS (∞)
-│   ├── ~STAIRS (1/1)
-│   └── ~DISPLAY (0/1)
-└── [+] NEW APP
+[~SYS] [~STAIRS] [~DISPLAY]  <- V1B3C0R3 inline buttons!
+[+] NEW APP
 
 ... (app cards) ...
 
 [RUNNING: 5/6]  <- Bottom of page indicator!
-    Shows: [RUNNING: 1/6, MAX: 1]  <- When filtered by group
+    Shows: [RUNNING: 1/6, MAX: 1]  <- When group selected
 ```
 
 ### App Card Enhancement
 ```
 ┌─────────────────────────┐
 │ 🐍 python_demo.py       │
-│ RunGroup: ~STAIRS       │
 │ Status: Running         │
 │ [▶️ START] [🗑️]         │
 └─────────────────────────┘
 ```
-- No warning icons - keep it clean!
-- RunGroup shown simply as text
+- NO RunGroup shown in card - too confusing!
+- Keep cards minimal and clean
 
 ### Auto-Kill Behavior
 When starting an app in a limited group:
@@ -125,16 +121,17 @@ ServerMessage::AppKilledForGroup {
 
 ### 5. UI Components
 
-#### RunGroup Dropdown (Header)
-- Shows all available groups
-- Live counter: "~STAIRS (1/1)" 
-- Simple text - no color coding needed
-- Select to filter view by group
+#### RunGroup Buttons (Header)
+- Small inline buttons: [~SYS] [~STAIRS] [~DISPLAY]
+- Active group highlighted with cyber glow
+- Click to filter/select group
+- Shows count on hover: "1/1 running"
+- V1B3C0R3 aesthetic - no boomer dropdowns!
 
 #### App Card Updates
-- Show assigned RunGroup
-- Allow changing RunGroup (stops app if running)
-- No warning icons - keep simple!
+- NO RunGroup shown in cards
+- Clean minimal design
+- Group assignment happens via drag-drop or right-click
 
 #### Bottom Status Bar
 - Updates existing [RUNNING: X/Y] indicator
@@ -142,17 +139,20 @@ ServerMessage::AppKilledForGroup {
 - Shows group limits clearly
 
 #### New App Dialog
-- RunGroup selector dropdown
-- Default to last used or config default
-- Show group description on hover
+- RunGroup selection: Same inline buttons [~SYS] [~STAIRS] [~DISPLAY]
+- Default to last used or config default (~SYS)
+- Selected button glows
+- No dropdowns anywhere!
 
 ## 🎨 VISUAL DESIGN
 
-### RunGroup Status Badge
+### RunGroup Button Styles
 ```
-~STAIRS (1/1)
-~DISPLAY (0/1)
-~SYS (∞)
+[~SYS] [~STAIRS] [~DISPLAY]  <- Normal
+[~SYS] [⚡~STAIRS⚡] [~DISPLAY]  <- Active/Selected
+[~SYS] [🔴~STAIRS] [~DISPLAY]  <- At limit
+
+Small inline buttons with cyber glow!
 ```
 
 ### Auto-Kill Notification
