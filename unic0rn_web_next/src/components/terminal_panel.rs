@@ -103,12 +103,18 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         let uuid = uuid.clone();
                         let ws_ctx = ws_ctx.clone();
                         let terminal_ctx_init = terminal_ctx.clone();
-                        use_effect_with(is_attached, move |_| {
-                            gloo::console::log!(format!("⚡ use_effect triggered for TTY app {}", uuid));
-                            // Initialize xterm.js terminal after small delay for DOM
-                            let uuid_for_init = uuid.clone();
-                            let ws_ctx_for_init = ws_ctx.clone();
-                            gloo::timers::callback::Timeout::new(50, move || {
+                        // Use uuid as dependency instead of boolean to trigger on app change
+                        use_effect_with((uuid, is_attached), move |(uuid, is_attached)| {
+                            gloo::console::log!(format!("⚡ use_effect triggered for TTY app {} (attached: {})", uuid, is_attached));
+                            
+                            let cleanup_uuid = uuid.clone();
+                            
+                            // Only initialize if actually attached
+                            if *is_attached {
+                                // Initialize xterm.js terminal after small delay for DOM
+                                let uuid_for_init = uuid.clone();
+                                let ws_ctx_for_init = ws_ctx.clone();
+                                gloo::timers::callback::Timeout::new(50, move || {
                                 let terminal_id = format!("xterm-{}", uuid_for_init);
                                 let init_script = format!(r#"
                                     console.log('🚀 Starting terminal init for {}...');
@@ -281,8 +287,11 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                             }
                                         }
                                     }
+                                    }).forget();
                                 }).forget();
-                            }).forget();
+                            } else {
+                                gloo::console::log!("  Skipping init - not attached");
+                            }
                             
                             move || {
                                 // Cleanup on unmount
@@ -291,7 +300,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         window.terminals['{}'].dispose();
                                         delete window.terminals['{}'];
                                     }}
-                                "#, uuid, uuid, uuid);
+                                "#, cleanup_uuid, cleanup_uuid, cleanup_uuid);
                                 
                                 let _ = eval(&cleanup_script);
                             }
@@ -301,7 +310,8 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                     // Write TTY output to xterm.js when it arrives
                     {
                         let tty_outputs = terminal_ctx.tty_outputs.get(&uuid).cloned();
-                        use_effect_with(tty_outputs.clone(), move |outputs| {
+                        // Include uuid to ensure we re-initialize when app changes
+                        use_effect_with((uuid, tty_outputs.clone()), move |(uuid, outputs)| {
                             if let Some(outputs) = outputs {
                                 for data in outputs {
                                     // Write output to xterm.js terminal using base64 to preserve bytes
@@ -323,6 +333,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     let _ = eval(&write_script);
                                 }
                             }
+                            || {}
                         });
                     }
                     
