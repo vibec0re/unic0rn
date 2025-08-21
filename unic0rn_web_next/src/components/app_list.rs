@@ -47,8 +47,9 @@ pub fn app_list() -> Html {
         let rungroup_ctx_clone = rungroup_ctx.clone();
         let selected_app_uuid = app_ctx.selected_app;
         let apps = app_ctx.apps.clone();
+        let selected_group = rungroup_ctx.selected_group.clone();
         
-        use_effect_with((selected_app_uuid, apps.len()), move |_| {
+        use_effect_with((selected_app_uuid, apps.len(), selected_group), move |_| {
             // Only auto-select if no manual selection exists
             if rungroup_ctx_clone.selected_group.is_none() {
                 if let Some(app_uuid) = selected_app_uuid {
@@ -108,13 +109,13 @@ pub fn app_list() -> Html {
                                         if is_manually_selected { None } else { Some(group_for_click.clone()) }
                                     ));
                                 })}
-                                class="cyber-btn"
+                                class={if is_active { "cyber-btn nova" } else { "cyber-btn" }}
                                 style={format!(
                                     "padding: 0.25rem 0.5rem; font-size: 0.75rem; flex: 1; min-width: 0; white-space: nowrap; {}",
                                     if is_active {
-                                        "background: rgba(0,255,255,0.1); border-color: var(--cyber-cyan); color: var(--cyber-cyan); box-shadow: 0 0 10px var(--cyber-cyan);"
+                                        "background: linear-gradient(135deg, rgba(0,255,255,0.1), rgba(255,0,127,0.05)); border-color: var(--cyber-cyan); color: var(--cyber-cyan); text-shadow: 0 0 5px currentColor; box-shadow: 0 0 15px var(--cyber-cyan), inset 0 0 10px rgba(0,255,255,0.1);"
                                     } else {
-                                        ""
+                                        "background: rgba(0,0,0,0.3); border-color: rgba(0,255,255,0.3); color: rgba(0,255,255,0.7);"
                                     }
                                 )}
                             >

@@ -7,10 +7,13 @@ use crate::contexts::providers::AppProviders;
 #[function_component(App)]
 pub fn app() -> Html {
     html! {
-        <BrowserRouter>
-            <AppProviders>
-                <Switch<Route> render={switch} />
-            </AppProviders>
-        </BrowserRouter>
+        <>
+            <div class="scanline"></div>
+            <BrowserRouter>
+                <AppProviders>
+                    <Switch<Route> render={switch} />
+                </AppProviders>
+            </BrowserRouter>
+        </>
     }
 }
