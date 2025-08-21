@@ -23,11 +23,16 @@ RunGroup {
 ### UI Flow
 ```
 [LAUNCHPAD]
-├── [RunGroups ▼]  <- NEW DROPDOWN!
+├── [RunGroups ▼]  <- Dropdown selector!
 │   ├── ~SYS (∞)
-│   ├── ~STAIRS (1/1) 🔴
-│   └── ~DISPLAY (1/1) 🔴
+│   ├── ~STAIRS (1/1)
+│   └── ~DISPLAY (0/1)
 └── [+] NEW APP
+
+... (app cards) ...
+
+[RUNNING: 5/6]  <- Bottom of page indicator!
+    Shows: [RUNNING: 1/6, MAX: 1]  <- When filtered by group
 ```
 
 ### App Card Enhancement
@@ -39,6 +44,8 @@ RunGroup {
 │ [▶️ START] [🗑️]         │
 └─────────────────────────┘
 ```
+- No warning icons - keep it clean!
+- RunGroup shown simply as text
 
 ### Auto-Kill Behavior
 When starting an app in a limited group:
@@ -121,14 +128,18 @@ ServerMessage::AppKilledForGroup {
 #### RunGroup Dropdown (Header)
 - Shows all available groups
 - Live counter: "~STAIRS (1/1)" 
-- Color coding:
-  - 🟢 Green: Has capacity
-  - 🔴 Red: At limit (will kill running)
+- Simple text - no color coding needed
+- Select to filter view by group
 
 #### App Card Updates
 - Show assigned RunGroup
 - Allow changing RunGroup (stops app if running)
-- Warning icon if in limited group
+- No warning icons - keep simple!
+
+#### Bottom Status Bar
+- Updates existing [RUNNING: X/Y] indicator
+- When group selected: [RUNNING: 1/6, MAX: 1]
+- Shows group limits clearly
 
 #### New App Dialog
 - RunGroup selector dropdown
@@ -139,9 +150,9 @@ ServerMessage::AppKilledForGroup {
 
 ### RunGroup Status Badge
 ```
-~STAIRS [█] 1/1 ⚠️
-~DISPLAY [█] 1/1 ⚠️
-~SYS [∞] unlimited
+~STAIRS (1/1)
+~DISPLAY (0/1)
+~SYS (∞)
 ```
 
 ### Auto-Kill Notification
@@ -230,18 +241,28 @@ RunGroup Stats:
 
 ---
 
+## 🔄 MIGRATION STRATEGY
+
+### Existing Apps
+- All existing apps get assigned to **~SYS** (unlimited)
+- No breaking changes - everything keeps working
+- Users can reassign groups as needed
+- Backward compatible!
+
 ## 🏁 IMPLEMENTATION STEPS
 
 1. **Config System** - Parse unic0rn.toml
-2. **Data Model** - Add run_group to AppMetadata
-3. **RunGroupManager** - Simple kill & start logic
-4. **Auto-Kill Logic** - Kill running app in group
-5. **WebSocket Updates** - Notify about auto-kills
-6. **UI Dropdown** - RunGroup selector in header
-7. **App Cards** - Show group assignment
-8. **Testing** - Auto-kill behavior
-9. **Documentation** - User guide for RunGroups
-10. **🚀 SHIP IT!**
+2. **Data Model** - Add run_group to AppMetadata (default: ~SYS)
+3. **Migration** - Set all existing apps to ~SYS
+4. **RunGroupManager** - Simple kill & start logic
+5. **Auto-Kill Logic** - Kill running app in group
+6. **WebSocket Updates** - Notify about auto-kills
+7. **UI Dropdown** - RunGroup selector in header
+8. **App Cards** - Show group assignment
+9. **Bottom Status** - Update [RUNNING: X/Y] indicator
+10. **Testing** - Auto-kill behavior
+11. **Documentation** - User guide for RunGroups
+12. **🚀 SHIP IT!**
 
 ---
 
