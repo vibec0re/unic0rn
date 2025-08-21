@@ -1,7 +1,7 @@
-# 🚀 RUN GROUPS (RGROUPS) - EXECUTION CONTROL SYSTEM 🚀
+# 🚀 RUN GROUPS (RGROUPS) - SIMPLE EXECUTION CONTROL 🚀
 
 ## 🎯 VISION
-Run Groups provide execution control and resource management for UNIC0RN apps. Each app can be assigned to a RunGroup that controls parallel execution limits and scheduling behavior.
+Run Groups provide simple execution control for UNIC0RN apps. When starting an app in a limited group, it automatically kills any running app in that group first. No queues, no waiting - just instant replacement!
 
 ## 🏗️ CORE CONCEPTS
 
@@ -9,16 +9,14 @@ Run Groups provide execution control and resource management for UNIC0RN apps. E
 ```
 RunGroup {
     name: String,        // e.g., "~SYS", "~STAIRS", "~DISPLAY"
-    max_parallel: Option<usize>,  // None = unlimited, Some(n) = max n apps running
-    priority: u8,        // 0-255, higher = more priority
-    queue_strategy: QueueStrategy,  // FIFO, LIFO, Priority
+    max_parallel: Option<usize>,  // None = unlimited, Some(1) = only 1 app
 }
 ```
 
 ### Default Groups
-- **~SYS** - System group (unlimited parallel, high priority)
+- **~SYS** - System group (unlimited parallel)
 - **~STAIRS** - Sequential execution (max_parallel = 1)
-- **~DISPLAY** - Display/UI apps (configurable limit)
+- **~DISPLAY** - Display/UI apps (max_parallel = 1)
 
 ## 🎮 USER EXPERIENCE
 
@@ -28,7 +26,7 @@ RunGroup {
 ├── [RunGroups ▼]  <- NEW DROPDOWN!
 │   ├── ~SYS (∞)
 │   ├── ~STAIRS (1/1) 🔴
-│   └── ~DISPLAY (2/3) 🟡
+│   └── ~DISPLAY (1/1) 🔴
 └── [+] NEW APP
 ```
 
@@ -37,14 +35,21 @@ RunGroup {
 ┌─────────────────────────┐
 │ 🐍 python_demo.py       │
 │ RunGroup: ~STAIRS       │
-│ Status: QUEUED (2nd)    │
+│ Status: Running         │
 │ [▶️ START] [🗑️]         │
 └─────────────────────────┘
 ```
 
+### Auto-Kill Behavior
+When starting an app in a limited group:
+1. Check if group has running app
+2. If yes → Kill running app
+3. Start new app immediately
+4. Show notification: "Stopped app X to start app Y in ~DISPLAY"
+
 ## 🔧 IMPLEMENTATION ARCHITECTURE
 
-### 1. Server Config File (`unic0rn_config.toml`)
+### 1. Server Config File (`unic0rn.toml`)
 ```toml
 [rungroups]
 default = "~SYS"
@@ -52,22 +57,16 @@ default = "~SYS"
 [[rungroups.groups]]
 name = "~SYS"
 max_parallel = null  # unlimited
-priority = 200
-queue_strategy = "FIFO"
 
 [[rungroups.groups]]
 name = "~STAIRS"
 max_parallel = 1
-priority = 100
-queue_strategy = "FIFO"
-description = "Sequential execution - one at a time"
+description = "Sequential execution - kills running app"
 
 [[rungroups.groups]]
 name = "~DISPLAY"
-max_parallel = 3
-priority = 150
-queue_strategy = "Priority"
-description = "Display/UI apps - max 3 concurrent"
+max_parallel = 1
+description = "Display apps - only one at a time"
 ```
 
 ### 2. Data Model Changes
@@ -80,15 +79,8 @@ pub struct AppMetadata {
 }
 ```
 
-#### New AppStatus States
-```rust
-pub enum AppStatus {
-    Stopped,
-    Running { pid: u32, started_at: DateTime<Utc> },
-    Queued { position: usize, run_group: String },  // NEW!
-    Starting,  // NEW!
-}
-```
+#### No New AppStatus States Needed!
+Keep existing simple states - no queue states needed!
 
 ### 3. Server Components
 
@@ -97,16 +89,15 @@ pub enum AppStatus {
 struct RunGroupManager {
     groups: HashMap<String, RunGroup>,
     active_apps: HashMap<String, HashSet<Uuid>>,  // group -> running apps
-    queued_apps: HashMap<String, VecDeque<Uuid>>, // group -> queue
 }
 ```
 
-#### Execution Flow
+#### Execution Flow (SIMPLE!)
 1. User clicks START
-2. Check RunGroup limits
-3. If under limit → Start immediately
-4. If at limit → Add to queue, status = QUEUED
-5. When app stops → Check queue, start next
+2. Check RunGroup for running apps
+3. If group has limit && has running app → Kill running app
+4. Start new app immediately
+5. Log/notify about auto-kill
 
 ### 4. WebSocket Protocol Updates
 
@@ -118,8 +109,11 @@ ClientMessage::ListRunGroups
 
 // Server → Client
 ServerMessage::RunGroupList(Vec<RunGroupInfo>)
-ServerMessage::AppQueued { uuid: Uuid, position: usize }
-ServerMessage::QueueUpdate { group: String, queue: Vec<QueuedApp> }
+ServerMessage::AppKilledForGroup { 
+    killed_uuid: Uuid, 
+    started_uuid: Uuid,
+    group: String 
+}
 ```
 
 ### 5. UI Components
@@ -129,13 +123,12 @@ ServerMessage::QueueUpdate { group: String, queue: Vec<QueuedApp> }
 - Live counter: "~STAIRS (1/1)" 
 - Color coding:
   - 🟢 Green: Has capacity
-  - 🟡 Yellow: Near limit
-  - 🔴 Red: At limit (queue active)
+  - 🔴 Red: At limit (will kill running)
 
 #### App Card Updates
 - Show assigned RunGroup
-- If QUEUED: Show position in queue
 - Allow changing RunGroup (stops app if running)
+- Warning icon if in limited group
 
 #### New App Dialog
 - RunGroup selector dropdown
@@ -146,35 +139,23 @@ ServerMessage::QueueUpdate { group: String, queue: Vec<QueuedApp> }
 
 ### RunGroup Status Badge
 ```
-~STAIRS [█░░░░] 1/1 (3 queued)
-~DISPLAY [███░░] 3/5
+~STAIRS [█] 1/1 ⚠️
+~DISPLAY [█] 1/1 ⚠️
 ~SYS [∞] unlimited
 ```
 
-### Queue Visualization
+### Auto-Kill Notification
 ```
-~STAIRS Queue:
-1. 🐍 data_processor.py [RUNNING]
-2. 🦀 analyzer.wasm [QUEUED]
-3. 🐍 report_gen.py [QUEUED]
+⚠️ Stopped "old_app.py" to run "new_app.py" in ~DISPLAY
 ```
 
-## 🚦 EXECUTION STRATEGIES
+## 🚦 EXECUTION STRATEGY
 
-### FIFO (First In First Out)
-- Default strategy
-- Fair scheduling
-- Apps run in order submitted
-
-### LIFO (Last In First Out)
-- Stack-based execution
-- Latest request runs first
-- Good for interactive workflows
-
-### Priority
-- Apps have priority scores
-- Higher priority runs first
-- Can be set per-app or inherited from user
+### SIMPLE REPLACEMENT
+- No queues, no waiting
+- New app kills old app in same group
+- Instant execution
+- Perfect for development/testing
 
 ## 🔒 SAFETY & LIMITS
 
@@ -183,25 +164,24 @@ ServerMessage::QueueUpdate { group: String, queue: Vec<QueuedApp> }
 - Control concurrent execution
 - Manage system load
 
-### Queue Limits
-- Max queue size per group (default: 100)
-- Timeout for queued apps (default: 1 hour)
-- Dead letter queue for expired items
+### Simple Limits
+- Max 1 app per limited group
+- Auto-kill prevents accumulation
+- No complex queue management needed
 
 ## 📊 MONITORING
 
 ### Metrics to Track
-- Apps per group (running/queued)
-- Average queue time
+- Apps per group (running count)
+- Auto-kills per group
 - Group utilization %
-- Queue overflow events
 
 ### Status Display
 ```
 RunGroup Stats:
-~SYS:     12 running, 0 queued
-~STAIRS:  1 running, 5 queued (avg wait: 2m30s)
-~DISPLAY: 3 running, 0 queued (60% capacity)
+~SYS:     12 running
+~STAIRS:  1 running (3 auto-kills today)
+~DISPLAY: 1 running (7 auto-kills today)
 ```
 
 ## 🎯 USE CASES
@@ -226,47 +206,40 @@ RunGroup Stats:
 
 ## 🚀 FUTURE ENHANCEMENTS
 
-### Phase 2
+### Maybe Later
 - Dynamic group creation via UI
 - Per-user group limits
-- Group dependencies (GroupA must finish before GroupB)
-- Resource quotas (CPU/Memory per group)
-
-### Phase 3
-- Distributed execution across multiple servers
-- Group migration between servers
-- Automatic scaling based on queue depth
-- ML-based queue time prediction
+- Multiple apps per group (2, 3, etc)
+- Group priorities
 
 ## 🎭 NICE-TO-HAVES
 
-- Animated queue position updates
-- Sound effects when moving in queue
+- Animated kill notifications
+- Sound effects for auto-kills
 - Group themes/colors
-- Slack/Discord notifications for queue events
-- "Express lane" for premium users
-- Group templates for common patterns
+- Kill count leaderboard
+- "Protect" mode to prevent auto-kill
 
 ## 💫 V1B3C0R3 F34TUR3S
 
-- Easter egg: Konami code unlocks unlimited groups
-- Rainbow animation when all groups at capacity
-- ASCII art visualization of queue status
-- Terminal-based queue manager CLI
-- Retro beep sounds for queue movement
+- Easter egg: Konami code disables all limits
+- Rainbow animation when auto-kill happens
+- ASCII skull appears on killed apps
+- Terminal shows "FATALITY!" on auto-kill
+- Retro explosion sounds
 
 ---
 
 ## 🏁 IMPLEMENTATION STEPS
 
-1. **Config System** - Parse unic0rn_config.toml
+1. **Config System** - Parse unic0rn.toml
 2. **Data Model** - Add run_group to AppMetadata
-3. **RunGroupManager** - Core execution control
-4. **Queue System** - Implement queueing logic
-5. **WebSocket Updates** - Protocol for queue events
+3. **RunGroupManager** - Simple kill & start logic
+4. **Auto-Kill Logic** - Kill running app in group
+5. **WebSocket Updates** - Notify about auto-kills
 6. **UI Dropdown** - RunGroup selector in header
-7. **App Cards** - Show group & queue status
-8. **Testing** - Queue edge cases & limits
+7. **App Cards** - Show group assignment
+8. **Testing** - Auto-kill behavior
 9. **Documentation** - User guide for RunGroups
 10. **🚀 SHIP IT!**
 
