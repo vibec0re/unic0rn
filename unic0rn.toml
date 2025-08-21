@@ -1,0 +1,19 @@
+# 🦄 UNIC0RN Configuration
+
+[rungroups]
+default = "~SYS"
+
+[[rungroups.groups]]
+name = "~SYS"
+max_parallel = null  # unlimited
+description = "System - unlimited parallel execution"
+
+[[rungroups.groups]]
+name = "~STAIRS"
+max_parallel = 1
+description = "Sequential - kills running app when starting new"
+
+[[rungroups.groups]]
+name = "~DISPLAY"
+max_parallel = 1
+description = "Display - only one UI app at a time"

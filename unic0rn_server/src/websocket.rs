@@ -106,6 +106,9 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         let state = state.clone();
         async move {
             while let Some(uuid) = completion_rx.recv().await {
+                // Unregister from RunGroups when app completes
+                state.rungroups.unregister(uuid).await;
+                
                 // Update status to stopped
                 let _ = state.repository.update_status(uuid, AppStatus::Stopped);
                 let _ = tx
@@ -281,6 +284,26 @@ async fn handle_client_message(
                 }
             };
 
+            // Check if we need to kill an app in this run group
+            let run_group = app_info.metadata.run_group.clone();
+            if let Some(app_to_kill) = state.rungroups.get_app_to_kill(&run_group).await {
+                tracing::info!("💀 Killing app {} to make room in group {}", app_to_kill, run_group);
+                
+                // Stop the running app
+                let _ = state.runner.stop_app(app_to_kill).await;
+                state.rungroups.unregister(app_to_kill).await;
+                
+                // Update its status
+                let _ = state.repository.update_status(app_to_kill, AppStatus::Stopped);
+                
+                // Notify client about the kill
+                let _ = tx.send(ServerMessage::AppKilledForGroup {
+                    killed_uuid: app_to_kill,
+                    started_uuid: uuid,
+                    group: run_group.clone(),
+                }).await;
+            }
+            
             let storage_dir = state.repository.storage_dir(uuid);
             
             // Auto-attach TTY for ALL apps (any app might need input!)
@@ -331,6 +354,9 @@ async fn handle_client_message(
 
             match start_result {
                 Ok(pid) => {
+                    // Register app with RunGroups
+                    state.rungroups.register_running(uuid, &run_group).await;
+                    
                     let _ = state.repository.update_status(
                         uuid,
                         AppStatus::Running {
@@ -374,6 +400,9 @@ async fn handle_client_message(
         ClientMessage::StopApp { uuid } => {
             // Always try to stop, even if we think it's not running
             let stop_result = state.runner.stop_app(uuid).await;
+            
+            // Unregister from RunGroups
+            state.rungroups.unregister(uuid).await;
 
             // Unsubscribe from metrics and output
             metrics_subs.write().await.remove(&uuid);
@@ -570,6 +599,9 @@ async fn handle_client_message(
         ClientMessage::RestartApp { uuid } => {
             // Stop the app first
             let _ = state.runner.stop_app(uuid).await;
+            
+            // Unregister from RunGroups
+            state.rungroups.unregister(uuid).await;
 
             // Clear output history for fresh restart
             state.repository.clear_output_history(uuid).await;
@@ -594,6 +626,26 @@ async fn handle_client_message(
                 }
             };
 
+            // Check if we need to kill an app in this run group
+            let run_group = app_info.metadata.run_group.clone();
+            if let Some(app_to_kill) = state.rungroups.get_app_to_kill(&run_group).await {
+                tracing::info!("💀 Killing app {} to make room in group {} (restart)", app_to_kill, run_group);
+                
+                // Stop the running app
+                let _ = state.runner.stop_app(app_to_kill).await;
+                state.rungroups.unregister(app_to_kill).await;
+                
+                // Update its status
+                let _ = state.repository.update_status(app_to_kill, AppStatus::Stopped);
+                
+                // Notify client about the kill
+                let _ = tx.send(ServerMessage::AppKilledForGroup {
+                    killed_uuid: app_to_kill,
+                    started_uuid: uuid,
+                    group: run_group.clone(),
+                }).await;
+            }
+            
             let storage_dir = state.repository.storage_dir(uuid);
             
             // Auto-attach TTY for ALL apps on restart
@@ -645,6 +697,9 @@ async fn handle_client_message(
 
             match restart_result {
                 Ok(pid) => {
+                    // Register app with RunGroups
+                    state.rungroups.register_running(uuid, &run_group).await;
+                    
                     let _ = state.repository.update_status(
                         uuid,
                         AppStatus::Running {
@@ -670,6 +725,9 @@ async fn handle_client_message(
         ClientMessage::DeleteApp { uuid } => {
             // Stop the app if running
             let _ = state.runner.stop_app(uuid).await;
+            
+            // Unregister from RunGroups
+            state.rungroups.unregister(uuid).await;
 
             // Delete from repository
             match state.repository.delete_app(uuid).await {
@@ -767,6 +825,40 @@ async fn handle_client_message(
             // For now, just log the resize event
             // TODO: Implement terminal resize handling in WASI apps
             tracing::debug!("📐 Terminal resize not yet implemented");
+        }
+        
+        ClientMessage::SetRunGroup { uuid, group } => {
+            // Update app's run group
+            match state.repository.get_app(uuid).await {
+                Ok(mut app_info) => {
+                    app_info.metadata.run_group = group.clone();
+                    if let Err(e) = state.repository.update_metadata(uuid, app_info.metadata).await {
+                        tracing::error!("❌ Failed to update run group: {}", e);
+                        let _ = tx.send(ServerMessage::Error {
+                            code: ErrorCode::InternalError,
+                            message: format!("Failed to update run group: {}", e),
+                        }).await;
+                    } else {
+                        tracing::info!("✅ App {} assigned to run group {}", uuid, group);
+                        // Send updated app info
+                        if let Ok(updated_info) = state.repository.get_app(uuid).await {
+                            let _ = tx.send(ServerMessage::AppList(vec![updated_info])).await;
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::AppNotFound,
+                        message: format!("App {} not found: {}", uuid, e),
+                    }).await;
+                }
+            }
+        }
+        
+        ClientMessage::ListRunGroups => {
+            // Send list of available run groups with their status
+            let groups = state.rungroups.get_group_info().await;
+            let _ = tx.send(ServerMessage::RunGroupList { groups }).await;
         }
     }
 }

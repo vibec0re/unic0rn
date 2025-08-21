@@ -2,6 +2,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+fn default_run_group() -> String {
+    "~SYS".to_string()
+}
+
 // Simple metadata with regular Strings!
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppAbout {
@@ -62,6 +66,8 @@ pub struct AppMetadata {
     pub runtime: RuntimeConfig,
     pub runtime_type: RuntimeType,
     pub script_name: Option<String>, // For Python apps
+    #[serde(default = "default_run_group")]
+    pub run_group: String, // RunGroup assignment (default: ~SYS)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +159,22 @@ pub enum ServerMessage {
         uuid: Uuid,
         message: String,
     },
+    RunGroupList {
+        groups: Vec<RunGroupInfo>,
+    },
+    AppKilledForGroup {
+        killed_uuid: Uuid,
+        started_uuid: Uuid,
+        group: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunGroupInfo {
+    pub name: String,
+    pub max_parallel: Option<usize>,
+    pub description: String,
+    pub running_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -196,6 +218,11 @@ pub enum ClientMessage {
     DeleteApp {
         uuid: Uuid,
     },
+    SetRunGroup {
+        uuid: Uuid,
+        group: String,
+    },
+    ListRunGroups,
     SubscribeToApp {
         uuid: Uuid,
     },
@@ -334,6 +361,7 @@ impl AppMetadata {
             runtime: RuntimeConfig::default(),
             runtime_type: RuntimeType::WasmModule, // Default to WASM
             script_name: None,
+            run_group: "~SYS".to_string(), // Default to ~SYS (unlimited)
         }
     }
 }

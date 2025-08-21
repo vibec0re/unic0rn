@@ -1,5 +1,6 @@
 mod repository;
 mod runner;
+mod rungroups;
 mod tty;
 mod websocket;
 
@@ -12,12 +13,14 @@ use tracing_subscriber;
 
 use repository::Repository;
 use runner::WasmRunner;
+use rungroups::RunGroupManager;
 use websocket::handle_websocket;
 
 #[derive(Clone)]
 pub struct AppState {
     pub repository: Arc<Repository>,
     pub runner: Arc<WasmRunner>,
+    pub rungroups: Arc<RunGroupManager>,
 }
 
 #[tokio::main]
@@ -30,10 +33,23 @@ async fn main() -> anyhow::Result<()> {
 
     let runner = Arc::new(WasmRunner::new());
     let repository = Repository::new("./repository", runner.clone()).await?;
+    
+    // Load RunGroups config (or use defaults if not found)
+    let rungroups = match RunGroupManager::from_config_file("unic0rn.toml") {
+        Ok(manager) => {
+            info!("✅ Loaded RunGroups from unic0rn.toml");
+            Arc::new(manager)
+        }
+        Err(e) => {
+            info!("⚠️ No unic0rn.toml found or invalid: {}, using defaults", e);
+            Arc::new(RunGroupManager::default())
+        }
+    };
 
     let app_state = AppState {
         repository: Arc::new(repository),
         runner,
+        rungroups,
     };
 
     let app = Router::new()
