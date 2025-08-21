@@ -46,6 +46,12 @@ pub enum Msg {
     InitTerminal(Uuid),
     TTYInput(Uuid, Vec<u8>),
     TTYOutputReceived(Uuid, Vec<u8>),
+    // RunGroups
+    ListRunGroups,
+    SetRunGroup(Uuid, String),
+    SelectRunGroup(String),
+    RunGroupsReceived(Vec<unic0rn_data::RunGroupInfo>),
+    AppKilledNotification(Uuid, Uuid, String),
 }
 
 pub struct App {
@@ -65,6 +71,9 @@ pub struct App {
     tty_attached: std::collections::HashSet<Uuid>,  // Multiple apps can have TTY attached
     terminal_ref: NodeRef,
     tty_buffer: std::collections::HashMap<Uuid, Vec<Vec<u8>>>, // Buffer TTY output until terminal ready
+    // RunGroups
+    run_groups: Vec<unic0rn_data::RunGroupInfo>,
+    selected_group: Option<String>,
 }
 
 impl Component for App {
@@ -107,6 +116,8 @@ impl Component for App {
             tty_attached: std::collections::HashSet::new(),
             terminal_ref: NodeRef::default(),
             tty_buffer: std::collections::HashMap::new(),
+            run_groups: vec![],
+            selected_group: None,
         }
     }
 
@@ -306,6 +317,15 @@ impl Component for App {
                     ServerMessage::TTYError { uuid, message } => {
                         web_sys::console::error_1(&format!("TTY Error for {}: {}", uuid, message).into());
                     }
+                    ServerMessage::RunGroupList { groups } => {
+                        self.run_groups = groups;
+                    }
+                    ServerMessage::AppKilledForGroup { killed_uuid, started_uuid, group } => {
+                        // Show notification about app being killed
+                        web_sys::console::log_1(&format!("💀 App {} killed to start {} in group {}", killed_uuid, started_uuid, group).into());
+                        // Update messages will be handled via AppList
+                        ctx.link().send_message(Msg::AppKilledNotification(killed_uuid, started_uuid, group));
+                    }
                     _ => {}
                 }
                 true
@@ -324,6 +344,8 @@ impl Component for App {
             Msg::RefreshApps => {
                 ctx.link()
                     .send_message(Msg::SendMessage(ClientMessage::ListApps));
+                ctx.link()
+                    .send_message(Msg::SendMessage(ClientMessage::ListRunGroups));
                 false
             }
 
@@ -894,6 +916,42 @@ impl Component for App {
                     }));
                 false
             }
+            
+            // RunGroups
+            Msg::ListRunGroups => {
+                ctx.link().send_message(Msg::SendMessage(ClientMessage::ListRunGroups));
+                false
+            }
+            
+            Msg::SetRunGroup(uuid, group) => {
+                ctx.link().send_message(Msg::SendMessage(ClientMessage::SetRunGroup { 
+                    uuid, 
+                    group 
+                }));
+                false
+            }
+            
+            Msg::SelectRunGroup(group) => {
+                if self.selected_group.as_ref() == Some(&group) {
+                    self.selected_group = None; // Deselect if clicking same group
+                } else {
+                    self.selected_group = Some(group);
+                }
+                true
+            }
+            
+            Msg::RunGroupsReceived(groups) => {
+                self.run_groups = groups;
+                true
+            }
+            
+            Msg::AppKilledNotification(_killed_uuid, _started_uuid, group) => {
+                // Could show a toast notification here
+                web_sys::console::log_1(&format!("💀 Auto-kill in group {}", group).into());
+                // Request fresh app list to update UI
+                ctx.link().send_message(Msg::SendMessage(ClientMessage::ListApps));
+                true
+            }
         }
     }
 
@@ -935,6 +993,40 @@ impl Component for App {
                             </div>
                         </div>
                         <div style="padding: 0.5rem;">
+                            // RunGroup buttons
+                            <div style="display: flex; gap: 0.25rem; margin-bottom: 0.5rem;">
+                                {for self.run_groups.iter().map(|group| {
+                                    let group_name = group.name.clone();
+                                    let is_selected = self.selected_group.as_ref() == Some(&group_name);
+                                    let group_for_click = group_name.clone();
+                                    let count_text = if let Some(max) = group.max_parallel {
+                                        format!("{}/{}", group.running_count, max)
+                                    } else {
+                                        format!("{}/∞", group.running_count)
+                                    };
+                                    html! {
+                                        <button
+                                            onclick={ctx.link().callback(move |_| Msg::SelectRunGroup(group_for_click.clone()))}
+                                            class="cyber-btn"
+                                            style={format!(
+                                                "flex: 1; padding: 0.25rem; font-size: 0.75rem; {}",
+                                                if is_selected {
+                                                    "border-color: var(--cyber-cyan); color: var(--cyber-cyan); box-shadow: 0 0 10px var(--cyber-cyan);"
+                                                } else {
+                                                    ""
+                                                }
+                                            )}
+                                            title={format!("{} ({})", group.description, count_text)}
+                                        >
+                                            {if is_selected {
+                                                format!("[> {} <]", group_name)
+                                            } else {
+                                                format!("[{}]", group_name)
+                                            }}
+                                        </button>
+                                    }
+                                })}
+                            </div>
                             <button
                                 onclick={ctx.link().callback(|_| Msg::ToggleUpload)}
                                 class="cyber-btn"
@@ -947,10 +1039,31 @@ impl Component for App {
                             {for self.apps.iter().map(|app| self.render_app_item(ctx, app))}
                         </div>
                         <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
-                            {format!("[RUNNING: {}/{}]",
-                                self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
-                                self.apps.len()
-                            )}
+                            {if let Some(selected_group) = &self.selected_group {
+                                if let Some(group) = self.run_groups.iter().find(|g| &g.name == selected_group) {
+                                    let apps_in_group = self.apps.iter()
+                                        .filter(|a| &a.metadata.run_group == selected_group)
+                                        .count();
+                                    let running_in_group = self.apps.iter()
+                                        .filter(|a| &a.metadata.run_group == selected_group && matches!(a.status, AppStatus::Running{..}))
+                                        .count();
+                                    if let Some(max) = group.max_parallel {
+                                        format!("[RUNNING: {}/{}, MAX: {}]", running_in_group, apps_in_group, max)
+                                    } else {
+                                        format!("[RUNNING: {}/{}, UNLIMITED]", running_in_group, apps_in_group)
+                                    }
+                                } else {
+                                    format!("[RUNNING: {}/{}]",
+                                        self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
+                                        self.apps.len()
+                                    )
+                                }
+                            } else {
+                                format!("[RUNNING: {}/{}]",
+                                    self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
+                                    self.apps.len()
+                                )
+                            }}
                         </div>
                     </div>
 
@@ -1199,6 +1312,32 @@ impl App {
                             </>
                         }
                     }}
+                    
+                    // RunGroup dropdown
+                    <div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--grid-lines);">
+                        <label style="display: block; color: var(--text-muted); font-size: 0.75rem; margin-bottom: 0.25rem;">
+                            {"RUNGROUP:"}
+                        </label>
+                        <select
+                            class="cyber-btn"
+                            style="width: 100%; padding: 0.25rem; background: var(--terminal-gray); border: 1px solid var(--grid-lines); color: var(--text-primary);"
+                            value={app.metadata.run_group.clone()}
+                            onchange={ctx.link().callback(move |e: Event| {
+                                let select = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                let group = select.value();
+                                Msg::SetRunGroup(uuid, group)
+                            })}
+                        >
+                            {for self.run_groups.iter().map(|group| {
+                                let selected = &app.metadata.run_group == &group.name;
+                                html! {
+                                    <option value={group.name.clone()} selected={selected}>
+                                        {&group.name}
+                                    </option>
+                                }
+                            })}
+                        </select>
+                    </div>
                 </div>
 
                 <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
