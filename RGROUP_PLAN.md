@@ -144,13 +144,20 @@ ServerMessage::AppKilledForGroup {
 - Selected button glows
 - No dropdowns anywhere!
 
+#### App sidebar updates [CONTROLS]
+
+- Above FILES,
+- Below start stop upd
+- RunGroup DROPDOWN!!! HERE DROPDOWN important!
+- Assign app to rungroup
+
+
 ## 🎨 VISUAL DESIGN
 
 ### RunGroup Button Styles
 ```
 [~SYS] [~STAIRS] [~DISPLAY]  <- Normal
-[~SYS] [⚡~STAIRS⚡] [~DISPLAY]  <- Active/Selected
-[~SYS] [🔴~STAIRS] [~DISPLAY]  <- At limit
+[~SYS] [> ~STAIRS <] [~DISPLAY]  <- Active/Selected
 
 Small inline buttons with cyber glow!
 ```
@@ -191,8 +198,8 @@ Small inline buttons with cyber glow!
 ```
 RunGroup Stats:
 ~SYS:     12 running
-~STAIRS:  1 running (3 auto-kills today)
-~DISPLAY: 1 running (7 auto-kills today)
+~STAIRS:  1 running 
+~DISPLAY: 1 running
 ```
 
 ## 🎯 USE CASES
@@ -215,29 +222,9 @@ RunGroup Stats:
 - Quick scripts
 - Development apps
 
-## 🚀 FUTURE ENHANCEMENTS
 
-### Maybe Later
-- Dynamic group creation via UI
-- Per-user group limits
-- Multiple apps per group (2, 3, etc)
-- Group priorities
-
-## 🎭 NICE-TO-HAVES
-
-- Animated kill notifications
-- Sound effects for auto-kills
-- Group themes/colors
-- Kill count leaderboard
-- "Protect" mode to prevent auto-kill
-
-## 💫 V1B3C0R3 F34TUR3S
-
-- Easter egg: Konami code disables all limits
-- Rainbow animation when auto-kill happens
+## Misc
 - ASCII skull appears on killed apps
-- Terminal shows "FATALITY!" on auto-kill
-- Retro explosion sounds
 
 ---
 
