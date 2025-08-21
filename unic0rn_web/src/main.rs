@@ -1009,7 +1009,7 @@ impl Component for App {
                                             onclick={ctx.link().callback(move |_| Msg::SelectRunGroup(group_for_click.clone()))}
                                             class="cyber-btn"
                                             style={format!(
-                                                "flex: 1; padding: 0.25rem; font-size: 0.75rem; {}",
+                                                "flex: 1; padding: 0.25rem; font-size: 0.75rem; white-space: nowrap; overflow: hidden; {}",
                                                 if is_selected {
                                                     "border-color: var(--cyber-cyan); color: var(--cyber-cyan); box-shadow: 0 0 10px var(--cyber-cyan);"
                                                 } else {
@@ -1019,7 +1019,7 @@ impl Component for App {
                                             title={format!("{} ({})", group.description, count_text)}
                                         >
                                             {if is_selected {
-                                                format!("[> {} <]", group_name)
+                                                format!("[>{}]", group_name)
                                             } else {
                                                 format!("[{}]", group_name)
                                             }}
@@ -1036,7 +1036,17 @@ impl Component for App {
                             </button>
                         </div>
                         <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
-                            {for self.apps.iter().map(|app| self.render_app_item(ctx, app))}
+                            {for self.apps.iter()
+                                .filter(|app| {
+                                    // Filter by selected rungroup if any
+                                    if let Some(selected) = &self.selected_group {
+                                        &app.metadata.run_group == selected
+                                    } else {
+                                        true // Show all if no group selected
+                                    }
+                                })
+                                .map(|app| self.render_app_item(ctx, app))
+                            }
                         </div>
                         <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
                             {if let Some(selected_group) = &self.selected_group {
@@ -1322,11 +1332,14 @@ impl App {
                             class="cyber-btn"
                             style="width: 100%; padding: 0.25rem; background: var(--terminal-gray); border: 1px solid var(--grid-lines); color: var(--text-primary);"
                             value={app.metadata.run_group.clone()}
-                            onchange={ctx.link().callback(move |e: Event| {
-                                let select = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
-                                let group = select.value();
-                                Msg::SetRunGroup(uuid, group)
-                            })}
+                            onchange={
+                                let uuid = app.metadata.uuid;
+                                ctx.link().callback(move |e: Event| {
+                                    let select = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                    let group = select.value();
+                                    Msg::SetRunGroup(uuid, group)
+                                })
+                            }
                         >
                             {for self.run_groups.iter().map(|group| {
                                 let selected = &app.metadata.run_group == &group.name;

@@ -112,8 +112,11 @@ impl WasmRunner {
             return self.extract_manifest_component(wasm_bytes).await;
         }
 
+        info!("🔨 Compiling WASM module ({} bytes)...", wasm_bytes.len());
+        let compile_start = std::time::Instant::now();
         let module = Module::new(&self.engine, wasm_bytes)
             .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        info!("✅ WASM module compiled in {:.2}s", compile_start.elapsed().as_secs_f32());
 
         // Create restricted WASI context (stdio only!)
         use wasmtime_wasi::pipe::MemoryOutputPipe;
@@ -298,8 +301,11 @@ impl WasmRunner {
     async fn extract_manifest_component(&self, wasm_bytes: &[u8]) -> Result<AppManifest, AppError> {
         debug!("🚀 Extracting manifest from Preview 2 Component");
 
+        info!("🔨 Compiling WASI P2 Component ({} bytes)...", wasm_bytes.len());
+        let compile_start = std::time::Instant::now();
         let component = Component::new(&self.engine, wasm_bytes)
             .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+        info!("✅ WASI P2 Component compiled in {:.2}s", compile_start.elapsed().as_secs_f32());
 
         // Create pipes for output capture
         let stdout_pipe = MemoryOutputPipe::new(4096);
@@ -473,8 +479,11 @@ impl WasmRunner {
         let handle = if is_component {
             debug!("🚀 Starting WASI Preview 2 Component!");
 
+            info!("🔨 Compiling WASI P2 Component for app {} ({} bytes)...", uuid, wasm_bytes.len());
+            let compile_start = std::time::Instant::now();
             let component = Component::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            info!("✅ Component compiled for app {} in {:.2}s", uuid, compile_start.elapsed().as_secs_f32());
 
             tokio::spawn(async move {
                 let result = Self::run_component_app(
@@ -500,8 +509,11 @@ impl WasmRunner {
         } else {
             debug!("Starting WASI Module (legacy format)");
 
+            info!("🔨 Compiling WASM module for app {} ({} bytes)...", uuid, wasm_bytes.len());
+            let compile_start = std::time::Instant::now();
             let module = Module::new(&self.engine, &wasm_bytes)
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
+            info!("✅ Module compiled for app {} in {:.2}s", uuid, compile_start.elapsed().as_secs_f32());
             
             tokio::spawn(async move {
                 let result =
