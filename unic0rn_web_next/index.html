@@ -143,7 +143,7 @@
         .terminal-container {
             background: var(--void-black);
             border: 1px solid var(--grid-lines);
-            padding: 8px;
+            padding: 0; /* NO PADDING - full space! */
             height: 100%;
             position: relative;
             box-shadow: 
@@ -172,8 +172,9 @@
         }
         
         .xterm {
-            padding: 8px;
-            height: 100%;
+            padding: 0; /* NO PADDING - full space! */
+            height: 100% !important;
+            width: 100% !important;
             font-feature-settings: "liga" on, "calt" on;
             filter: contrast(1.1) brightness(1.05);
         }
@@ -267,7 +268,7 @@
             );
             background-size: 400% 400%;
             animation: spectrum-shift 20s ease infinite;
-            z-index: -1;
+            z-index: 1; /* Above background, below content */
             filter: blur(30px);
             opacity: 0.4;
         }
@@ -361,6 +362,7 @@
         /* PHOSPHOR BLOOM EFFECT */
         .xterm {
             position: relative;
+            z-index: 2; /* Above spectrum effect */
         }
         
         .xterm::before {
