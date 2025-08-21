@@ -22,21 +22,38 @@ cargo run --bin unic0rn_cli -- upload target/wasm32-wasip2/release/unic0rn_hello
 cargo run --bin unic0rn_cli -- upload-python my_script.py
 ```
 
-### 🌐 Build & Serve WebUI
+### 🌐 Build & Serve WebUI (NEW WEB 2.0! 🔥)
 ```bash
-# Option 1: Use trunk (RECOMMENDED! 🔥)
-# First install trunk if needed: cargo install trunk
-trunk serve --open
-# Trunk handles building and serving automatically!
+# MUST USE TRUNK FOR WEB 2.0! 💫
+cd unic0rn_web_next
 
-# Option 2: Build script
+# Install trunk if needed:
+cargo install --locked trunk
+# OR download binary:
+curl -L https://github.com/trunk-rs/trunk/releases/download/v0.21.1/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xzf - && mv trunk /usr/local/bin/
+
+# Build the WebUI:
+trunk build
+
+# Serve the WebUI (auto-rebuilds on changes!):
+trunk serve --open
+
+# The WebUI is now IDIOMATIC - no custom module loading! ✨
+```
+
+### 🌐 Old WebUI (deprecated)
+```bash
 ./build_and_serve_ui.sh
 # Then serve: cd unic0rn_web/dist && python3 -m http.server 8080
 ```
 
-### 🔧 Install WASI Target (if needed)
+### 🔧 Install Targets (if needed)
 ```bash
+# For WASI P2 apps:
 rustup target add wasm32-wasip2
+
+# For WebUI (trunk):
+rustup target add wasm32-unknown-unknown
 ```
 
 ## Testing Commands
@@ -62,7 +79,8 @@ cargo run --bin unic0rn_cli -- test
 - **TCP Server**: `/c0de/project/unic0rn_hello_server/src/main.rs`
 - **Server Runner**: `/c0de/project/unic0rn_server/src/runner.rs`
 - **WebSocket Handler**: `/c0de/project/unic0rn_server/src/websocket.rs`
-- **WebUI**: `/c0de/project/unic0rn_web/src/main.rs`
+- **WebUI (NEW!)**: `/c0de/project/unic0rn_web_next/src/lib.rs` 
+- **WebUI (old)**: `/c0de/project/unic0rn_web/src/main.rs`
 - **CLI**: `/c0de/project/unic0rn_cli/src/main.rs`
 
 ## Key Features

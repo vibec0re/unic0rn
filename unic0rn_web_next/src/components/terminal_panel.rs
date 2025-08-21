@@ -1,0 +1,309 @@
+use yew::prelude::*;
+use crate::types::{AppInfo, ClientMessage};
+use crate::contexts::{use_websocket, use_app_context, use_terminal_context};
+use base64::Engine;
+
+#[derive(Properties, Clone)]
+pub struct TerminalPanelProps {
+    pub app: Option<AppInfo>,
+}
+
+impl PartialEq for TerminalPanelProps {
+    fn eq(&self, _other: &Self) -> bool {
+        // Force re-render to pick up status changes
+        false
+    }
+}
+
+#[function_component(TerminalPanel)]
+pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
+    let ws_ctx = use_websocket();
+    let app_ctx = use_app_context();
+    let terminal_ctx = use_terminal_context();
+    let terminal_ref = use_node_ref();
+    let _input_ref = use_node_ref();
+    
+    let on_clear = {
+        let ws_ctx = ws_ctx.clone();
+        let app_ctx = app_ctx.clone();
+        if let Some(app) = &props.app {
+            let uuid = app.metadata.uuid;
+            Callback::from(move |_| {
+                // Clear app context outputs
+                app_ctx.dispatch(crate::contexts::AppAction::ClearOutput(uuid));
+                
+                // Clear xterm.js terminal if it exists
+                let clear_script = format!(r#"
+                    if (window.terminals && window.terminals['{}']) {{
+                        window.terminals['{}'].clear();
+                        console.log('✨ Terminal cleared for {}');
+                    }}
+                "#, uuid, uuid, uuid);
+                let _ = js_sys::eval(&clear_script);
+                
+                // Send clear message to server
+                ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                    ClientMessage::ClearOutput { uuid }
+                ));
+            })
+        } else {
+            Callback::from(|_| {})
+        }
+    };
+    
+    html! {
+        <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
+            <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,65,0.05); display: flex; justify-content: space-between; align-items: center;">
+                <div style="color: var(--matrix-green); font-weight: 600;">
+                    {if let Some(app) = &props.app {
+                        format!("◢ {} ◣", app.metadata.about.name.to_uppercase())
+                    } else {
+                        "◢ TERMINAL_OUTPUT ◣".to_string()
+                    }}
+                </div>
+                {if props.app.is_some() {
+                    html! {
+                        <button
+                            onclick={on_clear}
+                            class="cyber-btn"
+                            style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                        >
+                            {"[×] CLEAR"}
+                        </button>
+                    }
+                } else {
+                    html! {}
+                }}
+            </div>
+            
+            {if let Some(app) = &props.app {
+                let uuid = app.metadata.uuid;
+                let is_attached = terminal_ctx.attached_ttys.contains(&uuid);
+                
+                if is_attached {
+                    // TTY mode - use xterm.js like original
+                    // Initialize terminal when attached
+                    {
+                        let uuid = uuid.clone();
+                        let ws_ctx = ws_ctx.clone();
+                        use_effect_with(is_attached, move |_| {
+                            // Initialize xterm.js terminal after small delay for DOM
+                            let uuid_for_init = uuid.clone();
+                            let ws_ctx_for_init = ws_ctx.clone();
+                            gloo::timers::callback::Timeout::new(50, move || {
+                                let terminal_id = format!("xterm-{}", uuid_for_init);
+                                let init_script = format!(r#"
+                                    if (!window.terminals) {{
+                                        window.terminals = {{}};
+                                    }}
+                                    
+                                    const termElement = document.getElementById('{}');
+                                    if (termElement && window.Terminal) {{
+                                        // Clean up any existing terminal
+                                        if (window.terminals['{}']) {{
+                                            window.terminals['{}'].dispose();
+                                        }}
+                                        
+                                        // Create fresh terminal instance
+                                        const term = new Terminal({{
+                                            theme: {{
+                                                background: '#0A0A0A',
+                                                foreground: '#00FF00',
+                                                cursor: '#00FF00',
+                                                cursorBlink: true,
+                                                selection: 'rgba(0, 255, 0, 0.3)',
+                                            }},
+                                            fontSize: 14,
+                                            fontFamily: 'Courier New, monospace',
+                                            cursorBlink: true,
+                                            cols: 120,
+                                            rows: 30,
+                                            convertEol: true,
+                                        }});
+                                        
+                                        term.open(termElement);
+                                        
+                                        // Fit addon if available
+                                        if (window.FitAddon) {{
+                                            const fitAddon = new FitAddon.FitAddon();
+                                            term.loadAddon(fitAddon);
+                                            // Delay fit to ensure terminal is properly sized
+                                            setTimeout(() => {{
+                                                fitAddon.fit();
+                                                console.log(`📐 Terminal fitted: ${{term.cols}}x${{term.rows}}`);
+                                            }}, 100);
+                                            
+                                            // Refit on window resize
+                                            window.addEventListener('resize', () => {{
+                                                fitAddon.fit();
+                                            }});
+                                        }}
+                                        
+                                        window.terminals['{}'] = term;
+                                        
+                                        // Handle input - send ALL input including arrow keys to server
+                                        term.onData((data) => {{
+                                            // Store data globally for Rust to read
+                                            window.ttyInput = data;
+                                            window.ttyInputUuid = '{}';
+                                            window.dispatchEvent(new CustomEvent('ttyinput'));
+                                        }});
+                                        
+                                        // Also handle special keys that might not trigger onData
+                                        term.onKey((event) => {{
+                                            const {{ key, domEvent }} = event;
+                                            
+                                            // Arrow keys generate escape sequences
+                                            const specialKeys = {{
+                                                'ArrowUp': '\x1b[A',
+                                                'ArrowDown': '\x1b[B',
+                                                'ArrowRight': '\x1b[C',
+                                                'ArrowLeft': '\x1b[D',
+                                                'Home': '\x1b[H',
+                                                'End': '\x1b[F',
+                                                'PageUp': '\x1b[5~',
+                                                'PageDown': '\x1b[6~',
+                                                'Delete': '\x1b[3~',
+                                                'Insert': '\x1b[2~'
+                                            }};
+                                            
+                                            // If it's a special key, send the escape sequence
+                                            if (specialKeys[domEvent.key]) {{
+                                                window.ttyInput = specialKeys[domEvent.key];
+                                                window.ttyInputUuid = '{}';
+                                                window.dispatchEvent(new CustomEvent('ttyinput'));
+                                                domEvent.preventDefault();
+                                            }}
+                                        }});
+                                        
+                                        console.log('✅ Terminal initialized for {}');
+                                    }}
+                                "#, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
+                                
+                                if let Ok(_) = js_sys::eval(&init_script) {
+                                    gloo::console::log!("Terminal initialized for", uuid_for_init.to_string());
+                                    
+                                    // Write any buffered TTY output
+                                    if let Some(outputs) = terminal_ctx.tty_outputs.get(&uuid_for_init) {
+                                        for data in outputs {
+                                            let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+                                            let write_script = format!(r#"
+                                                if (window.terminals && window.terminals['{}']) {{
+                                                    const term = window.terminals['{}'];
+                                                    const bytes = atob('{}');
+                                                    term.write(bytes);
+                                                    console.log('📦 Wrote buffered output ({} bytes)');
+                                                }}
+                                            "#, uuid_for_init, uuid_for_init, encoded, data.len());
+                                            let _ = js_sys::eval(&write_script);
+                                        }
+                                    }
+                                }
+                                
+                                // Set up event listener for TTY input
+                                let handler_script = format!(r#"
+                                    const handler = function(e) {{
+                                        if (window.ttyInputUuid === '{}') {{
+                                            window.rustTtyHandler = true;
+                                            window.rustTtyHandlerUuid = '{}';
+                                        }}
+                                    }};
+                                    
+                                    if (!window.ttyHandlers) {{
+                                        window.ttyHandlers = {{}};
+                                    }}
+                                    
+                                    if (window.ttyHandlers['{}']) {{
+                                        window.removeEventListener('ttyinput', window.ttyHandlers['{}']);
+                                    }}
+                                    
+                                    window.ttyHandlers['{}'] = handler;
+                                    window.addEventListener('ttyinput', handler);
+                                "#, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
+                                
+                                let _ = js_sys::eval(&handler_script);
+                                
+                                // Poll for TTY input
+                                let uuid_for_poll = uuid_for_init.clone();
+                                let ws_for_poll = ws_ctx_for_init.clone();
+                                gloo::timers::callback::Interval::new(50, move || {
+                                    if let Some(window) = web_sys::window() {
+                                        if let Ok(flag) = js_sys::Reflect::get(&window, &"rustTtyHandler".into()) {
+                                            if flag.as_bool().unwrap_or(false) {
+                                                let _ = js_sys::Reflect::set(&window, &"rustTtyHandler".into(), &false.into());
+                                                
+                                                if let Ok(input) = js_sys::Reflect::get(&window, &"ttyInput".into()) {
+                                                    if let Some(input_str) = input.as_string() {
+                                                        let input_bytes = input_str.as_bytes().to_vec();
+                                                        ws_for_poll.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                            crate::types::ClientMessage::TTYInput { 
+                                                                uuid: uuid_for_poll, 
+                                                                data: input_bytes 
+                                                            }
+                                                        ));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }).forget();
+                            }).forget();
+                            
+                            move || {
+                                // Cleanup on unmount
+                                let cleanup_script = format!(r#"
+                                    if (window.terminals && window.terminals['{}']) {{
+                                        window.terminals['{}'].dispose();
+                                        delete window.terminals['{}'];
+                                    }}
+                                "#, uuid, uuid, uuid);
+                                
+                                let _ = js_sys::eval(&cleanup_script);
+                            }
+                        });
+                    }
+                    
+                    html! {
+                        <div class="terminal-container" style="height: 100%; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
+                            <div 
+                                ref={terminal_ref}
+                                id={format!("xterm-{}", uuid)}
+                                style="height: 100%; width: 100%;"
+                            />
+                        </div>
+                    }
+                } else {
+                    // Standard output mode
+                    let outputs = app_ctx.terminal_outputs.get(&uuid);
+                    html! {
+                        <div 
+                            ref={terminal_ref}
+                            id={format!("output-{}", uuid)}
+                            style="flex: 1; background: var(--void-black); padding: 0.5rem; overflow: auto; font-family: monospace; font-size: 0.875rem;"
+                        >
+                            {if let Some(outputs) = outputs {
+                                html! {
+                                    <pre style="margin: 0; color: var(--matrix-green);">
+                                        {outputs.join("")}
+                                    </pre>
+                                }
+                            } else {
+                                html! {
+                                    <div style="color: var(--text-muted); text-align: center; padding: 2rem;">
+                                        {"[WAITING FOR OUTPUT...]"}
+                                    </div>
+                                }
+                            }}
+                        </div>
+                    }
+                }
+            } else {
+                html! {
+                    <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
+                        {"NO APP SELECTED"}
+                    </div>
+                }
+            }}
+        </div>
+    }
+}

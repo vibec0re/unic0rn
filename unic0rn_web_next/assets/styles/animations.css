@@ -1,0 +1,195 @@
+/* 🎆 V1B3C0R3 ANIMATIONS */
+
+/* Glitch effect */
+@keyframes glitch {
+    0%, 100% { 
+        text-shadow: 2px 0 var(--cyber-pink), -2px 0 var(--cyber-cyan); 
+    }
+    25% { 
+        text-shadow: -2px 0 var(--cyber-pink), 2px 0 var(--cyber-cyan); 
+    }
+    50% { 
+        text-shadow: 2px 0 var(--cyber-cyan), -2px 0 var(--cyber-pink); 
+    }
+    75% { 
+        text-shadow: -2px 0 var(--cyber-cyan), 2px 0 var(--cyber-pink); 
+    }
+}
+
+.glitch {
+    animation: glitch 0.3s infinite;
+}
+
+.glitch-hover:hover {
+    animation: glitch 0.3s infinite;
+}
+
+/* Scanline effect */
+@keyframes scanline {
+    0% { 
+        transform: translateY(-100%); 
+    }
+    100% { 
+        transform: translateY(100vh); 
+    }
+}
+
+.scanline::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(to bottom, transparent, rgba(0, 255, 255, 0.4), transparent);
+    animation: scanline 8s linear infinite;
+    pointer-events: none;
+    z-index: 9999;
+}
+
+/* Neon pulse */
+@keyframes neon-pulse {
+    0%, 100% {
+        box-shadow: 
+            0 0 5px currentColor,
+            0 0 10px currentColor,
+            0 0 15px currentColor,
+            inset 0 0 5px rgba(255,255,255,0.1);
+    }
+    50% {
+        box-shadow: 
+            0 0 10px currentColor,
+            0 0 20px currentColor,
+            0 0 30px currentColor,
+            inset 0 0 10px rgba(255,255,255,0.2);
+    }
+}
+
+.neon-pulse {
+    animation: neon-pulse 2s ease-in-out infinite;
+}
+
+/* Terminal cursor blink */
+@keyframes blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+}
+
+.cursor::after {
+    content: "█";
+    animation: blink 1s infinite;
+    color: var(--matrix-green);
+}
+
+/* Cyber fade in */
+@keyframes cyber-fade-in {
+    0% {
+        opacity: 0;
+        transform: translateY(10px);
+        filter: blur(5px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+.cyber-fade-in {
+    animation: cyber-fade-in 0.5s ease-out;
+}
+
+/* Matrix rain */
+@keyframes matrix-rain {
+    0% {
+        transform: translateY(-100%);
+        opacity: 0;
+    }
+    10% {
+        opacity: 1;
+    }
+    90% {
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(100vh);
+        opacity: 0;
+    }
+}
+
+/* Spin loader */
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.spin {
+    animation: spin 1s linear infinite;
+}
+
+/* RGB shift */
+@keyframes rgb-shift {
+    0%, 100% {
+        filter: hue-rotate(0deg);
+    }
+    50% {
+        filter: hue-rotate(180deg);
+    }
+}
+
+.rgb-shift {
+    animation: rgb-shift 3s linear infinite;
+}
+
+/* Data stream */
+@keyframes data-stream {
+    0% {
+        background-position: 0% 0%;
+    }
+    100% {
+        background-position: 100% 100%;
+    }
+}
+
+.data-stream {
+    background: linear-gradient(
+        45deg,
+        var(--cyber-pink) 0%,
+        var(--cyber-cyan) 25%,
+        var(--matrix-green) 50%,
+        var(--cyber-purple) 75%,
+        var(--cyber-pink) 100%
+    );
+    background-size: 400% 400%;
+    animation: data-stream 5s ease infinite;
+}
+
+/* Typewriter */
+@keyframes typewriter {
+    from {
+        width: 0;
+    }
+    to {
+        width: 100%;
+    }
+}
+
+.typewriter {
+    overflow: hidden;
+    white-space: nowrap;
+    animation: typewriter 2s steps(40, end);
+}
+
+/* Flicker */
+@keyframes flicker {
+    0%, 18%, 22%, 25%, 53%, 57%, 100% {
+        opacity: 1;
+    }
+    20%, 24%, 55% {
+        opacity: 0.4;
+    }
+}
+
+.flicker {
+    animation: flicker 2s infinite;
+}

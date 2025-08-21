@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UN1C0RN WEBRUNNER v2.0 - V1B3C0R3</title>
+    
+    <!-- Trunk will auto-inject WASM module -->
+    <link data-trunk rel="rust" />
+    
+    <!-- XTerm.js -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+    
+    <style>
+        :root {
+            --void-black: #0A0A0A;
+            --terminal-gray: #1A1A1A;
+            --grid-lines: #2A2A2A;
+            --text-primary: #F0F0F0;
+            --text-muted: #808080;
+            --matrix-green: #00FF41;
+            --cyber-cyan: #00FFFF;
+            --cyber-pink: #FF007F;
+            --warning-amber: #FFB000;
+            --error-red: #FF0040;
+            --success-green: #00FF00;
+            --info-blue: #00A0FF;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            background: var(--void-black);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        
+        .cyber-panel {
+            background: var(--terminal-gray);
+            border: 1px solid var(--grid-lines);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.1);
+        }
+        
+        .cyber-btn {
+            background: var(--terminal-gray);
+            border: 1px solid var(--grid-lines);
+            color: var(--text-primary);
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-weight: 600;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+        
+        .cyber-btn:hover {
+            border-color: var(--cyber-cyan);
+            box-shadow: 0 0 10px var(--cyber-cyan);
+            color: var(--cyber-cyan);
+        }
+        
+        .cyber-btn.primary {
+            border-color: var(--cyber-cyan);
+            color: var(--cyber-cyan);
+        }
+        
+        .cyber-btn.success {
+            border-color: var(--success-green);
+            color: var(--success-green);
+        }
+        
+        .cyber-btn.danger {
+            border-color: var(--error-red);
+            color: var(--error-red);
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        
+        .modal-content {
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow: auto;
+            padding: 2rem;
+        }
+        
+        .upload-zone {
+            border: 2px dashed var(--grid-lines);
+            padding: 3rem;
+            text-align: center;
+            transition: all 0.3s;
+        }
+        
+        .upload-zone.drag-over {
+            border-color: var(--cyber-cyan);
+            background: rgba(0, 255, 255, 0.05);
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        
+        /* XTerm.js terminal styling */
+        .terminal-container {
+            height: 100%;
+            width: 100%;
+        }
+        
+        .xterm {
+            height: 100%;
+            width: 100%;
+        }
+        
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: var(--void-black);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: var(--grid-lines);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+</body>
+</html>
