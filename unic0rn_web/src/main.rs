@@ -377,6 +377,10 @@ impl Component for App {
                 self.tty_buffer.clear();
                 
                 self.selected_app = Some(uuid);
+                
+                // Clear manual RunGroup selection to let app's RunGroup take effect
+                self.selected_group = None;
+                
                 // Update URL
                 if let Some(window) = web_sys::window() {
                     if let Ok(history) = window.history() {
@@ -924,18 +928,29 @@ impl Component for App {
             }
             
             Msg::SetRunGroup(uuid, group) => {
+                // Update local app metadata immediately for responsive UI
+                if let Some(app) = self.apps.iter_mut().find(|a| a.metadata.uuid == uuid) {
+                    app.metadata.run_group = group.clone();
+                }
+                
+                // Send update to server
                 ctx.link().send_message(Msg::SendMessage(ClientMessage::SetRunGroup { 
                     uuid, 
                     group 
                 }));
-                false
+                
+                // Request fresh RunGroup list to update counts
+                ctx.link().send_message(Msg::ListRunGroups);
+                
+                true // Re-render to show the change
             }
             
             Msg::SelectRunGroup(group) => {
+                // Toggle the group selection
                 if self.selected_group.as_ref() == Some(&group) {
                     self.selected_group = None; // Deselect if clicking same group
                 } else {
-                    self.selected_group = Some(group);
+                    self.selected_group = Some(group); // This overrides app-based filtering
                 }
                 true
             }
@@ -997,7 +1012,17 @@ impl Component for App {
                             <div style="display: flex; gap: 0.25rem; margin-bottom: 0.5rem;">
                                 {for self.run_groups.iter().map(|group| {
                                     let group_name = group.name.clone();
-                                    let is_selected = self.selected_group.as_ref() == Some(&group_name);
+                                    // Priority: manual selection > selected app's RunGroup
+                                    let is_selected = if let Some(selected) = &self.selected_group {
+                                        selected == &group_name
+                                    } else if let Some(app_uuid) = self.selected_app {
+                                        self.apps.iter()
+                                            .find(|a| a.metadata.uuid == app_uuid)
+                                            .map(|a| &a.metadata.run_group == &group_name)
+                                            .unwrap_or(false)
+                                    } else {
+                                        false
+                                    };
                                     let group_for_click = group_name.clone();
                                     let count_text = if let Some(max) = group.max_parallel {
                                         format!("{}/{}", group.running_count, max)
@@ -1009,20 +1034,16 @@ impl Component for App {
                                             onclick={ctx.link().callback(move |_| Msg::SelectRunGroup(group_for_click.clone()))}
                                             class="cyber-btn"
                                             style={format!(
-                                                "flex: 1; padding: 0.25rem; font-size: 0.75rem; white-space: nowrap; overflow: hidden; {}",
+                                                "flex: 1; padding: 0.25rem; font-size: 0.65rem; white-space: nowrap; overflow: hidden; {}",
                                                 if is_selected {
-                                                    "border-color: var(--cyber-cyan); color: var(--cyber-cyan); box-shadow: 0 0 10px var(--cyber-cyan);"
+                                                    "border-color: var(--cyber-pink); color: var(--cyber-pink); box-shadow: 0 0 10px var(--cyber-pink);"
                                                 } else {
                                                     ""
                                                 }
                                             )}
                                             title={format!("{} ({})", group.description, count_text)}
                                         >
-                                            {if is_selected {
-                                                format!("[>{}]", group_name)
-                                            } else {
-                                                format!("[{}]", group_name)
-                                            }}
+                                            {group_name.clone()}
                                         </button>
                                     }
                                 })}
@@ -1038,9 +1059,19 @@ impl Component for App {
                         <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
                             {for self.apps.iter()
                                 .filter(|app| {
-                                    // Filter by selected rungroup if any
-                                    if let Some(selected) = &self.selected_group {
-                                        &app.metadata.run_group == selected
+                                    // Filter by active button's RunGroup (priority: manual > app-based)
+                                    let active_group = if let Some(selected) = &self.selected_group {
+                                        Some(selected.clone())
+                                    } else if let Some(app_uuid) = self.selected_app {
+                                        self.apps.iter()
+                                            .find(|a| a.metadata.uuid == app_uuid)
+                                            .map(|a| a.metadata.run_group.clone())
+                                    } else {
+                                        None
+                                    };
+                                    
+                                    if let Some(group) = active_group {
+                                        &app.metadata.run_group == &group
                                     } else {
                                         true // Show all if no group selected
                                     }
@@ -1049,30 +1080,41 @@ impl Component for App {
                             }
                         </div>
                         <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
-                            {if let Some(selected_group) = &self.selected_group {
-                                if let Some(group) = self.run_groups.iter().find(|g| &g.name == selected_group) {
+                            {{
+                                // Get active group (same logic as filter)
+                                let active_group = if let Some(selected) = &self.selected_group {
+                                    Some(selected.clone())
+                                } else if let Some(app_uuid) = self.selected_app {
+                                    self.apps.iter()
+                                        .find(|a| a.metadata.uuid == app_uuid)
+                                        .map(|a| a.metadata.run_group.clone())
+                                } else {
+                                    None
+                                };
+                                
+                                if let Some(group_name) = active_group {
                                     let apps_in_group = self.apps.iter()
-                                        .filter(|a| &a.metadata.run_group == selected_group)
+                                        .filter(|a| a.metadata.run_group == group_name)
                                         .count();
                                     let running_in_group = self.apps.iter()
-                                        .filter(|a| &a.metadata.run_group == selected_group && matches!(a.status, AppStatus::Running{..}))
+                                        .filter(|a| a.metadata.run_group == group_name && matches!(a.status, AppStatus::Running{..}))
                                         .count();
-                                    if let Some(max) = group.max_parallel {
-                                        format!("[RUNNING: {}/{}, MAX: {}]", running_in_group, apps_in_group, max)
+                                    
+                                    if let Some(group) = self.run_groups.iter().find(|g| g.name == group_name) {
+                                        if let Some(max) = group.max_parallel {
+                                            format!("[RUNNING {}/{}, MAX: {}]", running_in_group, apps_in_group, max)
+                                        } else {
+                                            format!("[RUNNING {}/{}]", running_in_group, apps_in_group)
+                                        }
                                     } else {
-                                        format!("[RUNNING: {}/{}, UNLIMITED]", running_in_group, apps_in_group)
+                                        format!("[RUNNING {}/{}]", running_in_group, apps_in_group)
                                     }
                                 } else {
-                                    format!("[RUNNING: {}/{}]",
+                                    format!("[RUNNING {}/{}]",
                                         self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
                                         self.apps.len()
                                     )
                                 }
-                            } else {
-                                format!("[RUNNING: {}/{}]",
-                                    self.apps.iter().filter(|a| matches!(a.status, AppStatus::Running{..})).count(),
-                                    self.apps.len()
-                                )
                             }}
                         </div>
                     </div>
@@ -1195,6 +1237,8 @@ impl App {
             _ => "var(--warning-amber)",
         };
 
+        let is_selected = self.selected_app == Some(uuid);
+        
         html! {
             <div
                 style="padding: 0.5rem; border: 1px solid var(--grid-lines); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s;"
@@ -1204,7 +1248,14 @@ impl App {
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <span style={format!("color: {};", status_color)}>{status_icon}</span>
                     <div style="flex: 1;">
-                        <div style="font-weight: 600;">
+                        <div style={format!(
+                            "font-weight: 600; {}",
+                            if is_selected {
+                                "color: var(--cyber-cyan); text-shadow: 0 0 8px var(--cyber-cyan);"
+                            } else {
+                                ""
+                            }
+                        )}>
                             {&app.metadata.about.name}
                             {if matches!(app.metadata.runtime_type, RuntimeType::PythonScript) {
                                 html! { <span style="color: #FFD700; margin-left: 0.5rem;">{"🐍"}</span> }
@@ -1283,29 +1334,35 @@ impl App {
                                 >
                                     {"[▶] RUN"}
                                 </button>
-                                <label
-                                    class="cyber-btn"
-                                    style="cursor: pointer; text-align: left; padding-left: 1rem; display: inline-block;"
-                                >
-                                    {"[⚡] UPDATE"}
-                                    <input
-                                        type="file"
-                                        accept=".wasm"
-                                        style="display: none;"
-                                        onchange={
-                                            let link = ctx.link().clone();
-                                            move |e: Event| {
-                                                let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                                                if let Some(files) = input.files() {
-                                                    if let Some(file) = files.item(0) {
-                                                        link.send_message(Msg::UpdateApp(uuid));
-                                                        link.send_message(Msg::FileDropped(file));
+                                {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) {
+                                    html! {
+                                        <label
+                                            class="cyber-btn"
+                                            style="cursor: pointer; text-align: left; padding-left: 1rem; display: inline-block;"
+                                        >
+                                            {"[⚡] UPDATE"}
+                                            <input
+                                                type="file"
+                                                accept=".wasm"
+                                                style="display: none;"
+                                                onchange={
+                                                    let link = ctx.link().clone();
+                                                    move |e: Event| {
+                                                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                                                        if let Some(files) = input.files() {
+                                                            if let Some(file) = files.item(0) {
+                                                                link.send_message(Msg::UpdateApp(uuid));
+                                                                link.send_message(Msg::FileDropped(file));
+                                                            }
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        }
-                                    />
-                                </label>
+                                            />
+                                        </label>
+                                    }
+                                } else {
+                                    html! {}
+                                }}
                                 <button
                                     onclick={ctx.link().callback(move |_| {
                                         if web_sys::window().unwrap().confirm_with_message("D3L3T3 TH1S 4PP F0R3V3R?").unwrap_or(false) {
@@ -1329,6 +1386,7 @@ impl App {
                             {"RUNGROUP:"}
                         </label>
                         <select
+                            key={format!("{}-{}", app.metadata.uuid, app.metadata.run_group)}
                             class="cyber-btn"
                             style="width: 100%; padding: 0.25rem; background: var(--terminal-gray); border: 1px solid var(--grid-lines); color: var(--text-primary);"
                             value={app.metadata.run_group.clone()}
