@@ -16,9 +16,13 @@ pub struct TerminalPanelProps {
 }
 
 impl PartialEq for TerminalPanelProps {
-    fn eq(&self, _other: &Self) -> bool {
-        // Force re-render to pick up status changes
-        false
+    fn eq(&self, other: &Self) -> bool {
+        // Only re-render if app actually changes
+        match (&self.app, &other.app) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.metadata.uuid == b.metadata.uuid,
+            _ => false,
+        }
     }
 }
 
@@ -31,11 +35,53 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
     let _input_ref = use_node_ref();
     
     // Debug log component render
-    if let Some(app) = &props.app {
-        gloo::console::log!(format!("🎨 TerminalPanel rendering for app: {}", app.metadata.uuid));
-        gloo::console::log!(format!("  TTY attached: {}", terminal_ctx.attached_ttys.contains(&app.metadata.uuid)));
+    let current_uuid = props.app.as_ref().map(|a| a.metadata.uuid);
+    
+    if let Some(uuid) = current_uuid {
+        gloo::console::log!(format!("🎨 TerminalPanel rendering for app: {}", uuid));
+        gloo::console::log!(format!("  TTY attached: {}", terminal_ctx.attached_ttys.contains(&uuid)));
     } else {
         gloo::console::log!("🎨 TerminalPanel rendering with no app selected");
+    }
+    
+    // Clean up other terminals when switching apps
+    {
+        let current_uuid = current_uuid.clone();
+        use_effect_with(
+            current_uuid,
+            move |uuid| {
+                if let Some(uuid) = uuid {
+                    gloo::console::log!(format!("🔄 App switched to {}, cleaning other terminals", uuid));
+                    
+                    // Hide all other terminals, show only current
+                    let script = format!(r#"
+                        if (window.terminals) {{
+                            Object.keys(window.terminals).forEach(key => {{
+                                // Hide the terminal divs, not the containers
+                                const termDiv = document.getElementById('xterm-' + key);
+                                if (termDiv) {{
+                                    if (key === '{}') {{
+                                        termDiv.style.display = 'block';
+                                        console.log('✅ Showing terminal for ' + key);
+                                        // Also ensure terminal is properly sized
+                                        if (window.terminals[key] && window.terminals[key].element) {{
+                                            window.terminals[key].focus();
+                                        }}
+                                    }} else {{
+                                        termDiv.style.display = 'none';
+                                        console.log('👻 Hiding terminal for ' + key);
+                                    }}
+                                }}
+                            }});
+                        }}
+                    "#, uuid);
+                    
+                    let _ = eval(&script);
+                }
+                
+                || {}
+            },
+        );
     }
     
     let on_clear = {
@@ -116,7 +162,8 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         gloo::timers::callback::Timeout::new(100, move || {
                         gloo::console::log!(format!("⏰ Timer triggered for terminal init: {}", uuid_for_init));
                         
-                        let terminal_id = format!("xterm-{}", uuid_for_init);
+                        let container_id = format!("xterm-container-{}", uuid_for_init);
+                        let terminal_div_id = format!("xterm-{}", uuid_for_init);
                         let init_script = format!(r#"
                             console.log('🚀 Direct terminal init for {}...');
                             
@@ -127,14 +174,27 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                             // Check if terminal already exists
                             if (window.terminals['{}']) {{
                                 console.log('✅ Terminal already exists for {}');
+                                // Make sure it's visible
+                                const existingDiv = document.getElementById('{}');
+                                if (existingDiv) {{
+                                    existingDiv.style.display = 'block';
+                                }}
                             }} else {{
                             
-                            const termElement = document.getElementById('{}');
-                            if (!termElement) {{
-                                console.error('❌ Element {} not found in DOM!');
+                            const containerElement = document.getElementById('{}');
+                            if (!containerElement) {{
+                                console.error('❌ Container {} not found in DOM!');
                             }} else if (typeof Terminal === 'undefined') {{
                                 console.error('❌ Terminal (xterm.js) not available!');
                             }} else {{
+                            
+                            // Create a new div for this terminal
+                            const termDiv = document.createElement('div');
+                            termDiv.id = '{}';
+                            termDiv.style.width = '100%';
+                            termDiv.style.height = '100%';
+                            containerElement.innerHTML = ''; // Clear container
+                            containerElement.appendChild(termDiv);
                             
                             console.log('✅ Creating new terminal for {}');
                             const term = new Terminal({{
@@ -151,12 +211,12 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                 rows: 30
                             }});
                             
-                            term.open(termElement);
+                            term.open(termDiv);
                             window.terminals['{}'] = term;
                             console.log('✅ Terminal created and opened for {}');
                             }}
                             }}
-                        "#, uuid_for_init, uuid_for_init, uuid_for_init, terminal_id, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init);
+                        "#, uuid_for_init, uuid_for_init, uuid_for_init, terminal_div_id, container_id, container_id, terminal_div_id, uuid_for_init, uuid_for_init, uuid_for_init);
                         
                         let _ = eval(&init_script);
                         
@@ -431,13 +491,16 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         });
                     }
                     
+                    // Each app gets its own terminal container that persists
                     html! {
                         <div class="terminal-container" style="height: 100%; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
                             <div 
                                 ref={terminal_ref}
-                                id={format!("xterm-{}", uuid)}
+                                id={format!("xterm-container-{}", uuid)}
                                 style="height: 100%; width: 100%;"
-                            />
+                            >
+                                // Terminal will be created inside this container
+                            </div>
                         </div>
                     }
                 } else {

@@ -10,10 +10,16 @@ pub struct ControlsPanelProps {
 }
 
 impl PartialEq for ControlsPanelProps {
-    fn eq(&self, _other: &Self) -> bool {
-        // Force re-render to pick up status changes
-        // TODO: Implement proper comparison once AppInfo has PartialEq
-        false
+    fn eq(&self, other: &Self) -> bool {
+        // Only re-render if app actually changes (uuid or status)
+        match (&self.app, &other.app) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                a.metadata.uuid == b.metadata.uuid 
+                && matches!(&a.status, crate::types::AppStatus::Running { .. }) == matches!(&b.status, crate::types::AppStatus::Running { .. })
+            },
+            _ => false,
+        }
     }
 }
 

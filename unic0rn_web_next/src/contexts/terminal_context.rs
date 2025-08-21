@@ -38,9 +38,11 @@ impl Default for TerminalState {
 }
 
 impl PartialEq for TerminalState {
-    fn eq(&self, _other: &Self) -> bool {
-        // Force re-renders for now
-        false
+    fn eq(&self, other: &Self) -> bool {
+        // Only re-render if terminal state actually changes
+        self.attached_ttys == other.attached_ttys
+            && self.active_terminal == other.active_terminal
+            && self.terminals.len() == other.terminals.len()
     }
 }
 
@@ -88,11 +90,23 @@ impl Reducible for TerminalState {
                 }
             }
             TerminalAction::DetachTerminal(uuid) => {
+                gloo::console::log!(format!("🔌 Detaching terminal for {}", uuid));
+                
                 if let Some(terminal) = state.terminals.get_mut(&uuid) {
                     terminal.attached = false;
                 }
                 state.attached_ttys.remove(&uuid);
-                state.tty_outputs.remove(&uuid);
+                
+                // Keep the output buffer so we can show it when re-attached
+                // But clear the terminal visually
+                let clear_script = format!(r#"
+                    if (window.terminals && window.terminals['{}']) {{
+                        console.log('🧹 Clearing terminal for {}');
+                        window.terminals['{}'].clear();
+                    }}
+                "#, uuid, uuid, uuid);
+                
+                let _ = eval(&clear_script);
             }
             TerminalAction::AppendOutput(uuid, data) => {
                 gloo::console::log!(format!("📥 TTY output for {} ({} bytes)", uuid, data.len()));
