@@ -12,6 +12,23 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
     <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+    <script>
+        // Check if xterm.js loaded successfully
+        window.addEventListener('load', function() {
+            if (typeof Terminal === 'undefined') {
+                console.error('❌ XTerm.js failed to load! Terminal not available!');
+            } else {
+                console.log('✅ XTerm.js loaded successfully!');
+                window.Terminal = Terminal;
+            }
+            if (typeof FitAddon === 'undefined') {
+                console.error('❌ XTerm FitAddon failed to load!');
+            } else {
+                console.log('✅ XTerm FitAddon loaded successfully!');
+                window.FitAddon = FitAddon;
+            }
+        });
+    </script>
     
     <style>
         :root {

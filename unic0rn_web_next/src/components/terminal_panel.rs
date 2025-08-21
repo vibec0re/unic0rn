@@ -86,6 +86,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                     {
                         let uuid = uuid.clone();
                         let ws_ctx = ws_ctx.clone();
+                        let terminal_ctx_init = terminal_ctx.clone();
                         use_effect_with(is_attached, move |_| {
                             // Initialize xterm.js terminal after small delay for DOM
                             let uuid_for_init = uuid.clone();
@@ -184,7 +185,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     gloo::console::log!("Terminal initialized for", uuid_for_init.to_string());
                                     
                                     // Write any buffered TTY output
-                                    if let Some(outputs) = terminal_ctx.tty_outputs.get(&uuid_for_init) {
+                                    if let Some(outputs) = terminal_ctx_init.tty_outputs.get(&uuid_for_init) {
                                         for data in outputs {
                                             let encoded = base64::engine::general_purpose::STANDARD.encode(data);
                                             let write_script = format!(r#"
@@ -259,6 +260,34 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                 "#, uuid, uuid, uuid);
                                 
                                 let _ = js_sys::eval(&cleanup_script);
+                            }
+                        });
+                    }
+                    
+                    // Write TTY output to xterm.js when it arrives
+                    {
+                        let tty_outputs = terminal_ctx.tty_outputs.get(&uuid).cloned();
+                        use_effect_with(tty_outputs.clone(), move |outputs| {
+                            if let Some(outputs) = outputs {
+                                for data in outputs {
+                                    // Write output to xterm.js terminal using base64 to preserve bytes
+                                    use base64::Engine as _;
+                                    let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
+                                    let write_script = format!(r#"
+                                        if (window.terminals && window.terminals['{}']) {{
+                                            const term = window.terminals['{}'];
+                                            // Decode base64 and write raw bytes
+                                            const binaryString = atob('{}');
+                                            const bytes = new Uint8Array(binaryString.length);
+                                            for (let i = 0; i < binaryString.length; i++) {{
+                                                bytes[i] = binaryString.charCodeAt(i);
+                                            }}
+                                            term.write(bytes);
+                                        }}
+                                    "#, uuid, uuid, encoded);
+                                    
+                                    let _ = js_sys::eval(&write_script);
+                                }
                             }
                         });
                     }

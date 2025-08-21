@@ -40,8 +40,10 @@ pub fn handle_server_message(
             // Request fresh app list to ensure we have latest state
         }
         ServerMessage::StdioOutput { uuid, data, .. } => {
+            gloo::console::log!(format!("📤 StdioOutput for {} ({} bytes)", uuid, data.len()));
             // IGNORE StdioOutput when TTY is attached - TTY handles all output
             if !attached_ttys.contains(&uuid) {
+                gloo::console::log!("  Processing as non-TTY output");
                 // For non-TTY apps, write to xterm.js if it exists
                 let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
                 let write_script = format!(r#"
@@ -109,7 +111,7 @@ pub fn handle_server_message(
             // File list will be sent automatically by server
         }
         ServerMessage::TTYAttached { uuid } => {
-            gloo::console::log!("TTY attached:", uuid.to_string());
+            gloo::console::log!(format!("🔌 TTY attached to app: {}", uuid));
             terminal_dispatch(TerminalAction::CreateTerminal(uuid));
         }
         ServerMessage::TTYDetached { uuid } => {
@@ -117,6 +119,7 @@ pub fn handle_server_message(
             terminal_dispatch(TerminalAction::DetachTerminal(uuid));
         }
         ServerMessage::TTYOutput { uuid, data } => {
+            gloo::console::log!(format!("🔌 TTY output message for {} ({} bytes)", uuid, data.len()));
             terminal_dispatch(TerminalAction::AppendOutput(uuid, data));
         }
         ServerMessage::RunGroupList { groups } => {

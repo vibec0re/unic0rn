@@ -7,7 +7,7 @@
     
     <!-- Trunk will auto-inject WASM module -->
     
-<script type="module" nonce="clq6KmB06t5hHizQ1nJJ0w==">
+<script type="module" nonce="+i8+o2K4jtopIETrnkGfqw==">
 import init, * as bindings from '/unic0rn_web_next.js';
 const wasm = await init('/unic0rn_web_next_bg.wasm');
 
@@ -23,6 +23,23 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
     <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+    <script>
+        // Check if xterm.js loaded successfully
+        window.addEventListener('load', function() {
+            if (typeof Terminal === 'undefined') {
+                console.error('❌ XTerm.js failed to load! Terminal not available!');
+            } else {
+                console.log('✅ XTerm.js loaded successfully!');
+                window.Terminal = Terminal;
+            }
+            if (typeof FitAddon === 'undefined') {
+                console.error('❌ XTerm FitAddon failed to load!');
+            } else {
+                console.log('✅ XTerm FitAddon loaded successfully!');
+                window.FitAddon = FitAddon;
+            }
+        });
+    </script>
     
     <style>
         :root {
@@ -163,7 +180,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
             background: var(--text-muted);
         }
     </style>
-<link rel="modulepreload" href="/unic0rn_web_next.js" crossorigin=anonymous integrity="sha384-hS2iX2bxY5KwWN3Nh+cB1UyJcwnIEqrkCCOiWu6hpWBwaClqoYpYABZ/yvw0JTpE"><link rel="preload" href="/unic0rn_web_next_bg.wasm" crossorigin=anonymous integrity="sha384-yUW3JBtddPIdxp7VhaXK7A8SSklpT1DUK8qXKrZn2nUAtrIG1f/6RNsHJbyk5sKS" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/unic0rn_web_next.js" crossorigin=anonymous integrity="sha384-2NSZcs3Rf9qzVUadkKETnsvYbWH/PTqV5C2PXCgzv7tvXUU/qxQBxhmbDQ5mS1pU"><link rel="preload" href="/unic0rn_web_next_bg.wasm" crossorigin=anonymous integrity="sha384-u16awuWsA6It51T9egH9LdC6tU1jZyK5FZDtUcFgEZybZmEANrp3YDIQhY9Lfx5N" as="fetch" type="application/wasm"></head>
 <body>
     <div id="app"></div>
 </body>
