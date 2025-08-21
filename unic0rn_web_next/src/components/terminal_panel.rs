@@ -1,7 +1,14 @@
 use yew::prelude::*;
+use wasm_bindgen::prelude::*;
 use crate::types::{AppInfo, ClientMessage};
 use crate::contexts::{use_websocket, use_app_context, use_terminal_context};
 use base64::Engine;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
 
 #[derive(Properties, Clone)]
 pub struct TerminalPanelProps {
@@ -23,6 +30,14 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
     let terminal_ref = use_node_ref();
     let _input_ref = use_node_ref();
     
+    // Debug log component render
+    if let Some(app) = &props.app {
+        gloo::console::log!(format!("🎨 TerminalPanel rendering for app: {}", app.metadata.uuid));
+        gloo::console::log!(format!("  TTY attached: {}", terminal_ctx.attached_ttys.contains(&app.metadata.uuid)));
+    } else {
+        gloo::console::log!("🎨 TerminalPanel rendering with no app selected");
+    }
+    
     let on_clear = {
         let ws_ctx = ws_ctx.clone();
         let app_ctx = app_ctx.clone();
@@ -39,7 +54,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         console.log('✨ Terminal cleared for {}');
                     }}
                 "#, uuid, uuid, uuid);
-                let _ = js_sys::eval(&clear_script);
+                let _ = eval(&clear_script);
                 
                 // Send clear message to server
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
@@ -81,6 +96,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                 let is_attached = terminal_ctx.attached_ttys.contains(&uuid);
                 
                 if is_attached {
+                    gloo::console::log!(format!("🔥 TTY IS ATTACHED for app {}! Initializing xterm...", uuid));
                     // TTY mode - use xterm.js like original
                     // Initialize terminal when attached
                     {
@@ -88,17 +104,36 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         let ws_ctx = ws_ctx.clone();
                         let terminal_ctx_init = terminal_ctx.clone();
                         use_effect_with(is_attached, move |_| {
+                            gloo::console::log!(format!("⚡ use_effect triggered for TTY app {}", uuid));
                             // Initialize xterm.js terminal after small delay for DOM
                             let uuid_for_init = uuid.clone();
                             let ws_ctx_for_init = ws_ctx.clone();
                             gloo::timers::callback::Timeout::new(50, move || {
                                 let terminal_id = format!("xterm-{}", uuid_for_init);
                                 let init_script = format!(r#"
+                                    console.log('🚀 Starting terminal init for {}...');
+                                    
                                     if (!window.terminals) {{
                                         window.terminals = {{}};
                                     }}
                                     
                                     const termElement = document.getElementById('{}');
+                                    console.log('🔍 Looking for terminal element:', '{}');
+                                    console.log('  Element found:', !!termElement);
+                                    console.log('  Terminal available:', !!window.Terminal);
+                                    
+                                    if (!termElement) {{
+                                        console.error('❌ Terminal element not found! Will retry...');
+                                        // Retry after a short delay
+                                        setTimeout(() => {{
+                                            const retryElement = document.getElementById('{}');
+                                            if (retryElement && window.Terminal) {{
+                                                console.log('✅ Found element on retry!');
+                                                // Initialize terminal here
+                                            }}
+                                        }}, 100);
+                                    }}
+                                    
                                     if (termElement && window.Terminal) {{
                                         // Clean up any existing terminal
                                         if (window.terminals['{}']) {{
@@ -179,16 +214,16 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         
                                         console.log('✅ Terminal initialized for {}');
                                     }}
-                                "#, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
+                                "#, uuid_for_init, terminal_id, terminal_id, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
                                 
-                                if let Ok(_) = js_sys::eval(&init_script) {
-                                    gloo::console::log!("Terminal initialized for", uuid_for_init.to_string());
-                                    
-                                    // Write any buffered TTY output
-                                    if let Some(outputs) = terminal_ctx_init.tty_outputs.get(&uuid_for_init) {
-                                        for data in outputs {
-                                            let encoded = base64::engine::general_purpose::STANDARD.encode(data);
-                                            let write_script = format!(r#"
+                                let _ = eval(&init_script);
+                                gloo::console::log!("Terminal initialized for", uuid_for_init.to_string());
+                                
+                                // Write any buffered TTY output
+                                if let Some(outputs) = terminal_ctx_init.tty_outputs.get(&uuid_for_init) {
+                                    for data in outputs {
+                                        let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+                                        let write_script = format!(r#"
                                                 if (window.terminals && window.terminals['{}']) {{
                                                     const term = window.terminals['{}'];
                                                     const bytes = atob('{}');
@@ -196,10 +231,9 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                                     console.log('📦 Wrote buffered output ({} bytes)');
                                                 }}
                                             "#, uuid_for_init, uuid_for_init, encoded, data.len());
-                                            let _ = js_sys::eval(&write_script);
+                                            let _ = eval(&write_script);
                                         }
                                     }
-                                }
                                 
                                 // Set up event listener for TTY input
                                 let handler_script = format!(r#"
@@ -222,7 +256,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     window.addEventListener('ttyinput', handler);
                                 "#, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
                                 
-                                let _ = js_sys::eval(&handler_script);
+                                let _ = eval(&handler_script);
                                 
                                 // Poll for TTY input
                                 let uuid_for_poll = uuid_for_init.clone();
@@ -259,7 +293,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     }}
                                 "#, uuid, uuid, uuid);
                                 
-                                let _ = js_sys::eval(&cleanup_script);
+                                let _ = eval(&cleanup_script);
                             }
                         });
                     }
@@ -286,7 +320,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         }}
                                     "#, uuid, uuid, encoded);
                                     
-                                    let _ = js_sys::eval(&write_script);
+                                    let _ = eval(&write_script);
                                 }
                             }
                         });
@@ -302,6 +336,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         </div>
                     }
                 } else {
+                    gloo::console::log!(format!("📋 Standard output mode for app {} (TTY not attached)", uuid));
                     // Standard output mode
                     let outputs = app_ctx.terminal_outputs.get(&uuid);
                     html! {

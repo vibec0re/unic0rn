@@ -1,8 +1,15 @@
 use yew::prelude::*;
+use wasm_bindgen::prelude::*;
 use std::collections::HashMap;
 use uuid::Uuid;
 use web_sys::HtmlElement;
 use base64::Engine;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
 
 #[derive(Clone, Debug)]
 pub struct TerminalInstance {
@@ -117,7 +124,7 @@ impl Reducible for TerminalState {
                         }}
                     "#, uuid, data.len(), uuid, uuid, encoded, uuid);
                     
-                    let _ = js_sys::eval(&write_script);
+                    let _ = eval(&write_script);
                 }
             }
             TerminalAction::ClearBuffer(uuid) => {

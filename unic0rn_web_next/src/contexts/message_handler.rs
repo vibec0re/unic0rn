@@ -1,6 +1,13 @@
 use crate::types::ServerMessage;
 use crate::contexts::{AppAction, TerminalAction, RunGroupAction};
+use wasm_bindgen::prelude::*;
 use base64::Engine;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
 use wasm_bindgen::JsCast;
 
 pub fn handle_server_message(
@@ -54,7 +61,7 @@ pub fn handle_server_message(
                     }}
                 "#, uuid, uuid, encoded);
                 
-                let _ = js_sys::eval(&write_script);
+                let _ = eval(&write_script);
                 
                 // Also append to terminal outputs for display
                 let output = String::from_utf8_lossy(&data).to_string();
