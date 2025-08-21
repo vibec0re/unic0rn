@@ -493,10 +493,11 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                     
                     // Each app gets its own terminal container that persists
                     html! {
-                        <div class="terminal-container" style="height: 100%; background: var(--void-black); border: 1px solid var(--grid-lines); position: relative;">
+                        <div class="terminal-container">
                             <div 
                                 ref={terminal_ref}
                                 id={format!("xterm-container-{}", uuid)}
+                                class="xterm"
                                 style="height: 100%; width: 100%;"
                             >
                                 // Terminal will be created inside this container
