@@ -438,9 +438,9 @@ async fn handle_client_message(
             }
         },
         
-        ClientMessage::AddPythonApp { script_name, script_content } => {
-            tracing::info!("🐍 Adding Python app: {}", script_name);
-            match state.repository.add_python_app(script_name, script_content).await {
+        ClientMessage::AddPythonApp { script_name, script_content, run_group } => {
+            tracing::info!("🐍 Adding Python app: {} (RunGroup: {:?})", script_name, run_group);
+            match state.repository.add_python_app_with_group(script_name, script_content, run_group).await {
                 Ok(uuid) => {
                     tracing::info!("✅ Python app added with UUID: {}", uuid);
                     let _ = tx.send(ServerMessage::AppAdded { uuid }).await;

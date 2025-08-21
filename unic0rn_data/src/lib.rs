@@ -206,6 +206,7 @@ pub enum ClientMessage {
     AddPythonApp {
         script_name: String,
         script_content: Vec<u8>,
+        run_group: Option<String>,  // Optional RunGroup assignment
     },
     UpdateApp {
         uuid: Uuid,

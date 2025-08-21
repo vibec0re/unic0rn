@@ -134,6 +134,15 @@ impl Repository {
         script_name: String,
         script_content: Vec<u8>,
     ) -> Result<Uuid, AppError> {
+        self.add_python_app_with_group(script_name, script_content, None).await
+    }
+    
+    pub async fn add_python_app_with_group(
+        &self,
+        script_name: String,
+        script_content: Vec<u8>,
+        run_group: Option<String>,
+    ) -> Result<Uuid, AppError> {
         use unic0rn_data::RuntimeType;
         
         // Extract manifest from Python script using Python runtime
@@ -159,6 +168,11 @@ impl Repository {
         metadata.runtime_type = RuntimeType::PythonScript;
         metadata.script_name = Some(script_name.clone());
         metadata.about.contact = manifest.contact;
+        
+        // Set RunGroup if provided
+        if let Some(group) = run_group {
+            metadata.run_group = group;
+        }
         
         let uuid = metadata.uuid;
         let app_dir = self.app_dir(uuid);

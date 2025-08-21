@@ -813,20 +813,46 @@ impl Component for App {
                 } else {
                     // Check file type
                     if name.ends_with(".py") {
+                        // Get current active RunGroup
+                        let active_group = if let Some(selected) = &self.selected_group {
+                            Some(selected.clone())
+                        } else if let Some(app_uuid) = self.selected_app {
+                            self.apps.iter()
+                                .find(|a| a.metadata.uuid == app_uuid)
+                                .map(|a| a.metadata.run_group.clone())
+                        } else {
+                            None
+                        };
+                        
                         // Send as Python app
                         ctx.link()
                             .send_message(Msg::SendMessage(ClientMessage::AddPythonApp {
                                 script_name: name,
                                 script_content: content,
+                                run_group: active_group,
                             }));
                     } else if name.ends_with(".wasm") {
                         // Send as WASM app
-                        let meta = AppMetadata::new(
+                        let mut meta = AppMetadata::new(
                             name.replace(".wasm", ""),
                             "1.0.0".to_string(),
                             "User".to_string(),
                             "Uploaded WASM app".to_string(),
                         );
+                        
+                        // Use current active RunGroup for new app
+                        let active_group = if let Some(selected) = &self.selected_group {
+                            selected.clone()
+                        } else if let Some(app_uuid) = self.selected_app {
+                            self.apps.iter()
+                                .find(|a| a.metadata.uuid == app_uuid)
+                                .map(|a| a.metadata.run_group.clone())
+                                .unwrap_or_else(|| "~SYS".to_string())
+                        } else {
+                            "~SYS".to_string()
+                        };
+                        meta.run_group = active_group;
+                        
                         ctx.link()
                             .send_message(Msg::SendMessage(ClientMessage::AddApp { meta, wasm: content }));
                     } else {
