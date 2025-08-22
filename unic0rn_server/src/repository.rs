@@ -401,11 +401,22 @@ impl Repository {
             let mut entries = fs::read_dir(&storage_dir).await?;
             while let Some(entry) = entries.next_entry().await? {
                 if let Ok(metadata) = entry.metadata().await {
+                    let name = entry.file_name().to_string_lossy().to_string();
                     if metadata.is_file() {
                         files.push(unic0rn_data::FileInfo {
-                            name: entry.file_name().to_string_lossy().to_string(),
+                            name: name.clone(),
                             size: metadata.len(),
                             modified: Utc::now(), // Simplified for now
+                            is_dir: false,
+                            path: format!("/{}", name),
+                        });
+                    } else if metadata.is_dir() {
+                        files.push(unic0rn_data::FileInfo {
+                            name: name.clone(),
+                            size: 0,
+                            modified: Utc::now(),
+                            is_dir: true,
+                            path: format!("/{}", name),
                         });
                     }
                 }

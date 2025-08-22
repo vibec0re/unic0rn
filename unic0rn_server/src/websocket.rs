@@ -524,7 +524,7 @@ async fn handle_client_message(
         }
 
         // File operations
-        ClientMessage::ListFiles { uuid } => match state.repository.list_files(uuid).await {
+        ClientMessage::ListFiles { uuid, path: _ } => match state.repository.list_files(uuid).await {
             Ok(files) => {
                 let _ = tx.send(ServerMessage::FileList { uuid, files }).await;
             }

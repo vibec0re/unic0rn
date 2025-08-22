@@ -7,9 +7,9 @@
     
     <!-- Trunk will auto-inject WASM module -->
     
-<script type="module" nonce="m+ECBP0oupAqcJY+O3tKig==">
+<script type="module">
 import init, * as bindings from '/unic0rn_web_next.js';
-const wasm = await init('/unic0rn_web_next_bg.wasm');
+const wasm = await init({ module_or_path: '/unic0rn_web_next_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -428,7 +428,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
             background: var(--text-muted);
         }
     </style>
-<link rel="modulepreload" href="/unic0rn_web_next.js" crossorigin=anonymous integrity="sha384-ycG1A1/3kLKxc6mFfhQj1bxRp2mOp5pBL4Ct8gfffUpLqi4x1F9OkA4RJltPX+SQ"><link rel="preload" href="/unic0rn_web_next_bg.wasm" crossorigin=anonymous integrity="sha384-u0X8h/YcZm136Xxrv2jNZ7y0mSxqwFI9ipfqqwkEqsquJCTmXCAEVhW7Mjkvp0Bw" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/unic0rn_web_next.js" crossorigin="anonymous" integrity="sha384-zXI28CPo28B3TJ0MFvaGt5AdAkK6UiZnU1ur9AgbREgkJucVTdsiY5+vF1SLZtNi"><link rel="preload" href="/unic0rn_web_next_bg.wasm" crossorigin="anonymous" integrity="sha384-GUuxmIetA8Bg9tB5tehS1yaiJMm2aLndRGuNesjX6ekTNmzh+z9sKzhB/CCAVSen" as="fetch" type="application/wasm"></head>
 <body>
     <div id="app"></div>
 <script>"use strict";
@@ -523,7 +523,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
                         break;
                 }
             };
-            ws.onclose = this.onclose;
+            ws.onclose = () => this.onclose();
         }
 
         onclose() {
@@ -535,7 +535,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
                     // rebuilt on restart)
                     const ws = new WebSocket(this.url);
                     ws.onopen = () => window.location.reload();
-                    ws.onclose = this.onclose;
+                    ws.onclose = () => this.onclose();
                 },
                 this.poll_interval);
         }
