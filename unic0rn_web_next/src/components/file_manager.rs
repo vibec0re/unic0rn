@@ -42,6 +42,25 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
         });
     }
     
+    // Also refresh files periodically (workaround until we have proper server events)
+    {
+        let ws_ctx = ws_ctx.clone();
+        let current_dir = current_dir.clone();
+        let uuid = uuid.clone();
+        use_effect_with((), move |_| {
+            let interval = gloo::timers::callback::Interval::new(5000, move || {
+                ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                    ClientMessage::ListFiles { 
+                        uuid, 
+                        path: (*current_dir).clone() 
+                    }
+                ));
+            });
+            
+            move || drop(interval)
+        });
+    }
+    
     // Get files for current app
     let files = app_ctx.app_files.get(&uuid).cloned().unwrap_or_default();
     
@@ -93,6 +112,7 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                             
                                             let reader = FileReader::new().unwrap();
                                             let ws_ctx = ws_ctx.clone();
+                                            let current_dir_str = current_dir.to_string();
                                             
                                             let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
                                                 let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
@@ -101,11 +121,20 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                                         let array = js_sys::Uint8Array::new(&array_buffer);
                                                         let data = array.to_vec();
                                                         
+                                                        // Upload the file
                                                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                             ClientMessage::UploadFile { 
                                                                 uuid,
                                                                 filename: filepath.clone(),
                                                                 data
+                                                            }
+                                                        ));
+                                                        
+                                                        // Request updated file list
+                                                        ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                            ClientMessage::ListFiles { 
+                                                                uuid,
+                                                                path: current_dir_str.clone()
                                                             }
                                                         ));
                                                     }
