@@ -239,7 +239,6 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
     let mut terminal_output = String::new();
     let mut canvas_commands = Vec::new();
     let mut chars = input.chars().peekable();
-    let mut in_graphics_mode = is_in_int10h_mode(uuid);
     
     // Debug log the input
     if input.contains("\x1b[") {
@@ -259,7 +258,6 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
                         chars.next(); // consume 'F'
                         // Enter graphics mode
                         canvas_commands.push(CanvasCommand::EnterGraphicsMode);
-                        in_graphics_mode = true;
                         set_int10h_mode(*uuid, true);
                         gloo::console::log!("🎨 ENTERING INT10H GRAPHICS MODE");
                         continue;
@@ -270,7 +268,6 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
                         chars.next(); // consume '0'
                         // Exit graphics mode
                         canvas_commands.push(CanvasCommand::ExitGraphicsMode);
-                        in_graphics_mode = false;
                         set_int10h_mode(*uuid, false);
                         gloo::console::log!("📺 EXITING INT10H GRAPHICS MODE");
                         continue;
@@ -363,22 +360,16 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
                     }
                 }
                 
-                // Not an INT10H sequence - only add to terminal if NOT in graphics mode
-                if !in_graphics_mode {
-                    terminal_output.push('\x1b');
-                    terminal_output.push('[');
-                }
+                // Not an INT10H sequence - pass through to terminal
+                terminal_output.push('\x1b');
+                terminal_output.push('[');
             } else {
-                // Not an escape sequence - only add if NOT in graphics mode
-                if !in_graphics_mode {
-                    terminal_output.push('\x1b');
-                }
+                // Not an escape sequence - pass through
+                terminal_output.push('\x1b');
             }
         } else {
-            // Regular character - only add if NOT in graphics mode
-            if !in_graphics_mode {
-                terminal_output.push(ch);
-            }
+            // Regular character - always pass through
+            terminal_output.push(ch);
         }
     }
     
