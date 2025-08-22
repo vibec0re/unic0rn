@@ -85,9 +85,9 @@ pub fn app_list() -> Html {
     
     html! {
         <div class="cyber-panel" style="width: 300px; display: flex; flex-direction: column; border-right: 1px solid var(--grid-lines);">
-            <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,255,0.05);">
-                <div style="color: var(--cyber-cyan); font-weight: 600; text-align: center; padding: 2px;">
-                    {"◢ LAUNCHPAD ◣"}
+            <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: linear-gradient(135deg, rgba(255, 0, 127, 0.12), rgba(157, 0, 255, 0.08));">
+                <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4);">
+                    {"◤ LAUNCHPAD ◥"}
                 </div>
             </div>
             
@@ -112,7 +112,7 @@ pub fn app_list() -> Html {
                                 class={if is_active { "rungroup-btn active" } else { "rungroup-btn" }}
                                 style="flex: 1;"
                             >
-                                {format!("[~{}]", group_name)}
+                                {format!("[{}]", group_name)}
                             </button>
                         }
                     })}

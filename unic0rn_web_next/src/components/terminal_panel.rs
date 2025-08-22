@@ -192,12 +192,12 @@ impl Component for TerminalPanel {
         
         html! {
             <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
-                <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.15); background: #1A1A1A; display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
-                    <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 5px var(--cyber-pink), 0 0 10px rgba(255, 0, 127, 0.5), 0 0 15px rgba(255, 0, 127, 0.3); text-transform: uppercase;">
+                <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: rgba(26, 22, 28, 0.98); display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
+                    <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4); text-transform: uppercase;">
                         {if let Some(app) = &self.current_app {
-                            format!("◢ {} ◣", app.metadata.about.name)
+                            format!("⟦ {} ⟧", app.metadata.about.name)
                         } else {
-                            "◢ TERMINAL ◣".to_string()
+                            "⟦ TERMINAL ⟧".to_string()
                         }}
                     </div>
                     {if self.current_app.is_some() {

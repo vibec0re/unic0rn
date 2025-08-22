@@ -41,9 +41,9 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
     
     html! {
         <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
-            <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(255,0,127,0.05);">
-                <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px;">
-                    {"◢ CONTROLS ◣"}
+            <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: linear-gradient(135deg, rgba(255, 0, 127, 0.12), rgba(157, 0, 255, 0.08));">
+                <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4);">
+                    {"⟨ CONTROLS ⟩"}
                 </div>
             </div>
             

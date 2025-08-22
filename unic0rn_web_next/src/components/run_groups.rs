@@ -35,7 +35,7 @@ pub fn run_group_buttons() -> Html {
                             )}
                             {onclick}
                         >
-                            {format!("[~{}]", key)}
+                            {format!("[{}]", key)}
                         </button>
                     }
                 }).collect::<Html>()
