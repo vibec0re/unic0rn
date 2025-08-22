@@ -139,25 +139,24 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
             
             {if let Some(app) = &props.app {
                 let uuid = app.metadata.uuid;
-                let is_attached = terminal_ctx.attached_ttys.contains(&uuid);
                 
-                if is_attached {
-                    gloo::console::log!(format!("🔥 TTY IS ATTACHED for app {}!", uuid));
+                // ALWAYS spawn xterm for ANY selected app - no waiting!
+                gloo::console::log!(format!("🚀 AUTO-SPAWNING XTERM for app {}!", uuid));
+                
+                // Check if terminal already exists before initializing
+                let check_exists_script = format!(r#"
+                    !!(window.terminals && window.terminals['{}'])
+                "#, uuid);
+                
+                let terminal_exists = eval(&check_exists_script).as_bool().unwrap_or(false);
+                
+                if !terminal_exists {
+                    gloo::console::log!(format!("📝 Terminal doesn't exist yet, will initialize for {}", uuid));
                     
-                    // Check if terminal already exists before initializing
-                    let check_exists_script = format!(r#"
-                        !!(window.terminals && window.terminals['{}'])
-                    "#, uuid);
-                    
-                    let terminal_exists = eval(&check_exists_script).as_bool().unwrap_or(false);
-                    
-                    if !terminal_exists {
-                        gloo::console::log!(format!("📝 Terminal doesn't exist yet, will initialize for {}", uuid));
-                        
-                        // Initialize terminal immediately using a timeout
-                        let uuid_for_init = uuid.clone();
-                        let terminal_ctx_for_init = terminal_ctx.clone();
-                        let _ws_ctx_for_init = ws_ctx.clone();
+                    // Initialize terminal immediately using a timeout
+                    let uuid_for_init = uuid.clone();
+                    let terminal_ctx_for_init = terminal_ctx.clone();
+                    let _ws_ctx_for_init = ws_ctx.clone();
                         
                         gloo::timers::callback::Timeout::new(100, move || {
                         gloo::console::log!(format!("⏰ Timer triggered for terminal init: {}", uuid_for_init));
@@ -252,23 +251,22 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                             }
                         }
                         }).forget();
-                    } else {
-                        gloo::console::log!(format!("✅ Terminal already exists for {}, skipping init", uuid));
-                    }
-                    
-                    // Old use_effect code - keep for now but it's not working
-                    {
-                        let uuid = uuid.clone();
-                        let ws_ctx = ws_ctx.clone();
-                        let terminal_ctx_init = terminal_ctx.clone();
-                        // Use uuid as dependency instead of boolean to trigger on app change
-                        use_effect_with((uuid, is_attached), move |(uuid, is_attached)| {
-                            gloo::console::log!(format!("⚡ use_effect triggered for TTY app {} (attached: {})", uuid, is_attached));
-                            
-                            let cleanup_uuid = uuid.clone();
-                            
-                            // Only initialize if actually attached
-                            if *is_attached {
+                } else {
+                    gloo::console::log!(format!("✅ Terminal already exists for {}, skipping init", uuid));
+                }
+                
+                // Setup terminal initialization on app change
+                {
+                    let uuid = uuid.clone();
+                    let ws_ctx = ws_ctx.clone();
+                    let terminal_ctx_init = terminal_ctx.clone();
+                    // Use uuid as dependency to trigger on app change
+                    use_effect_with(uuid, move |uuid| {
+                        gloo::console::log!(format!("⚡ use_effect triggered for app {}", uuid));
+                        
+                        let cleanup_uuid = uuid.clone();
+                        
+                        // Always initialize terminal
                                 // Initialize xterm.js terminal after small delay for DOM
                                 let uuid_for_init = uuid.clone();
                                 let ws_ctx_for_init = ws_ctx.clone();
@@ -471,33 +469,35 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     }
                                     }).forget();
                                 }).forget();
-                            } else {
-                                gloo::console::log!("  Skipping init - not attached");
-                            }
+                        
+                        move || {
+                            // Cleanup on unmount
+                            let cleanup_script = format!(r#"
+                                if (window.terminals && window.terminals['{}']) {{
+                                    window.terminals['{}'].dispose();
+                                    delete window.terminals['{}'];
+                                }}
+                            "#, cleanup_uuid, cleanup_uuid, cleanup_uuid);
                             
-                            move || {
-                                // Cleanup on unmount
-                                let cleanup_script = format!(r#"
-                                    if (window.terminals && window.terminals['{}']) {{
-                                        window.terminals['{}'].dispose();
-                                        delete window.terminals['{}'];
-                                    }}
-                                "#, cleanup_uuid, cleanup_uuid, cleanup_uuid);
-                                
-                                let _ = eval(&cleanup_script);
-                            }
-                        });
-                    }
+                            let _ = eval(&cleanup_script);
+                        }
+                    });
+                }
+                
+                // Write output to xterm.js when it arrives (both TTY and regular)
+                {
+                    let outputs = if terminal_ctx.attached_ttys.contains(&uuid) {
+                        terminal_ctx.tty_outputs.get(&uuid).cloned()
+                    } else {
+                        app_ctx.terminal_outputs.get(&uuid).map(|v| vec![v.join("").into_bytes()])
+                    };
                     
-                    // Write TTY output to xterm.js when it arrives
-                    {
-                        let tty_outputs = terminal_ctx.tty_outputs.get(&uuid).cloned();
-                        // Include uuid to ensure we re-initialize when app changes
-                        use_effect_with((uuid, tty_outputs.clone()), move |(uuid, outputs)| {
-                            if let Some(outputs) = outputs {
-                                for data in outputs {
-                                    // Write output to xterm.js terminal using base64 to preserve bytes
-                                    use base64::Engine as _;
+                    // Include uuid to ensure we re-initialize when app changes
+                    use_effect_with((uuid, outputs.clone()), move |(uuid, outputs)| {
+                        if let Some(outputs) = outputs {
+                            for data in outputs {
+                                // Write output to xterm.js terminal using base64 to preserve bytes
+                                use base64::Engine as _;
                                     let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
                                     let write_script = format!(r#"
                                         if (window.terminals && window.terminals['{}']) {{
@@ -519,7 +519,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                         });
                     }
                     
-                    // Each app gets its own terminal container that persists
+                    // ALWAYS show terminal container for ANY app!
                     html! {
                         <div class="terminal-container" tabindex="0">
                             <div 
@@ -533,44 +533,6 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                             </div>
                         </div>
                     }
-                } else {
-                    gloo::console::log!(format!("📋 Standard output mode for app {} (TTY not attached)", uuid));
-                    // Standard output mode - but hide waiting message if app is running
-                    let outputs = app_ctx.terminal_outputs.get(&uuid);
-                    
-                    // Check if app is running - if so, TTY should be attaching soon
-                    let is_running = matches!(app.status, crate::types::AppStatus::Running { .. });
-                    
-                    html! {
-                        <div 
-                            ref={terminal_ref}
-                            id={format!("output-{}", uuid)}
-                            style="flex: 1; background: var(--void-black); padding: 0.5rem; overflow: auto; font-family: monospace; font-size: 0.875rem;"
-                        >
-                            {if let Some(outputs) = outputs {
-                                html! {
-                                    <pre style="margin: 0; color: var(--matrix-green);">
-                                        {outputs.join("")}
-                                    </pre>
-                                }
-                            } else if is_running {
-                                // If running, TTY is being attached, show terminal loading
-                                html! {
-                                    <div style="color: var(--matrix-green); text-align: center; padding: 2rem;">
-                                        {"[INITIALIZING TERMINAL...]"}
-                                    </div>
-                                }
-                            } else {
-                                // Only show waiting for output for stopped apps
-                                html! {
-                                    <div style="color: var(--text-muted); text-align: center; padding: 2rem;">
-                                        {"[WAITING FOR OUTPUT...]"}
-                                    </div>
-                                }
-                            }}
-                        </div>
-                    }
-                }
             } else {
                 html! {
                     <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
