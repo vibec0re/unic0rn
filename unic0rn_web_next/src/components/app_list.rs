@@ -93,7 +93,7 @@ pub fn app_list() -> Html {
             
             <div style="padding: 0.5rem;">
                 // RunGroup buttons
-                <div style="display: flex; gap: 0.25rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                <div style="display: flex; gap: 0.25rem; margin-bottom: 1rem; margin-top: 0.5rem; flex-wrap: wrap;">
                     {for rungroup_ctx.groups.iter().map(|group| {
                         let group_name = group.name.clone();
                         // Check if this group is active (either manually selected or from selected app)
@@ -109,15 +109,8 @@ pub fn app_list() -> Html {
                                         if is_manually_selected { None } else { Some(group_for_click.clone()) }
                                     ));
                                 })}
-                                class={if is_active { "cyber-btn nova" } else { "cyber-btn" }}
-                                style={format!(
-                                    "padding: 0.25rem 0.5rem; font-size: 0.75rem; flex: 1; min-width: 0; white-space: nowrap; {}",
-                                    if is_active {
-                                        "background: linear-gradient(135deg, rgba(0,255,255,0.1), rgba(255,0,127,0.05)); border-color: var(--cyber-cyan); color: var(--cyber-cyan); text-shadow: 0 0 5px currentColor; box-shadow: 0 0 15px var(--cyber-cyan), inset 0 0 10px rgba(0,255,255,0.1);"
-                                    } else {
-                                        "background: rgba(0,0,0,0.3); border-color: rgba(0,255,255,0.3); color: rgba(0,255,255,0.7);"
-                                    }
-                                )}
+                                class={if is_active { "rungroup-btn active" } else { "rungroup-btn" }}
+                                style="flex: 1;"
                             >
                                 {format!("[~{}]", group_name)}
                             </button>
@@ -127,7 +120,8 @@ pub fn app_list() -> Html {
                 
                 <button
                     onclick={on_toggle_upload}
-                    class="btn btn-outline-success w-100 mb-2 text-start"
+                    class="cyber-btn w-100 mb-3 text-start"
+                    style="padding: 0.5rem;"
                 >
                     {"[+] NEW APP"}
                 </button>

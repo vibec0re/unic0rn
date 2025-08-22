@@ -192,12 +192,12 @@ impl Component for TerminalPanel {
         
         html! {
             <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
-                <div style="padding: 0.5rem; border-bottom: 1px solid var(--grid-lines); background: rgba(0,255,65,0.05); display: flex; justify-content: space-between; align-items: center;">
-                    <div style="color: var(--matrix-green); font-weight: 600;">
+                <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.15); background: #1A1A1A; display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
+                    <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 5px var(--cyber-pink), 0 0 10px rgba(255, 0, 127, 0.5), 0 0 15px rgba(255, 0, 127, 0.3); text-transform: uppercase;">
                         {if let Some(app) = &self.current_app {
-                            format!("◢ {} ◣", app.metadata.about.name.to_uppercase())
+                            format!("◢ {} ◣", app.metadata.about.name)
                         } else {
-                            "◢ TERMINAL_OUTPUT ◣".to_string()
+                            "◢ TERMINAL ◣".to_string()
                         }}
                     </div>
                     {if self.current_app.is_some() {
@@ -216,6 +216,7 @@ impl Component for TerminalPanel {
                 </div>
                 
                 <div class="terminal-container" tabindex="0">
+                    <div class="terminal-eff">
                     <div 
                         ref={self.terminal_ref.clone()}
                         id="xterm-main"
@@ -223,6 +224,7 @@ impl Component for TerminalPanel {
                         style="height: 100%; width: 100%; outline: none;"
                         tabindex="0"
                     >
+                    </div>
                     </div>
                 </div>
             </div>

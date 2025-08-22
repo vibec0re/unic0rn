@@ -104,18 +104,19 @@ input:focus, select:focus, textarea:focus {
 /* XTerm.js custom styling - NOVA GLOW EFFECTS */
 .terminal-container {
     background: var(--void-black);
-    border: 1px solid var(--grid-lines);
     padding: 0;
     height: 100%;
     width: 100%;
     min-height: 600px; /* Bigger terminal! */
     position: relative;
     overflow: hidden;
+    border: none !important;
+    outline: none !important;
     box-shadow: 
-        0 0 14px rgba(0, 255, 65, 0.1),
-        0 0 27px rgba(0, 255, 255, 0.07),
-        0 0 40px rgba(255, 0, 255, 0.03),
-        inset 0 0 10px rgba(0, 255, 65, 0.03);
+        0 0 30px rgba(0, 255, 65, 0.3),
+        0 0 60px rgba(0, 255, 255, 0.2),
+        0 0 90px rgba(255, 0, 255, 0.1),
+        inset 0 0 30px rgba(0, 255, 65, 0.1);
     animation: nova-pulse 12s ease-in-out infinite;
 }
 
@@ -359,7 +360,7 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* NEON GRID OVERLAY - VIBEC0RE STYLE */
-body::before {
+.terminal-eff::before {
     content: "";
     position: fixed;
     top: 0;
@@ -377,7 +378,7 @@ body::before {
 }
 
 /* ADDITIONAL DIAGONAL GRID */
-body::after {
+.terminal-eff::after {
     content: "";
     position: fixed;
     top: 0;

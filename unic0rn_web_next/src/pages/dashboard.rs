@@ -121,14 +121,14 @@ pub fn dashboard(props: &DashboardProps) -> Html {
             // Bottom Bar - Bootstrap Footer
             <footer class="navbar navbar-dark bg-black border-top border-secondary py-1">
                 <div class="container-fluid justify-content-center">
-                    <div class="d-flex align-items-center gap-3 small text-muted">
-                        <span>{"VIBEC0RE::ENGAGED"}</span>
+                    <div class="d-flex align-items-center gap-3" style="color: var(--matrix-green); font-weight: 500; font-size: 0.75rem;">
+                        <span style="color: var(--cyber-cyan);">{"VIBEC0RE::ENGAGED"}</span>
                         <span class="text-danger">{"│"}</span>
-                        <span>{"SHIP > PLAN"}</span>
+                        <span style="color: var(--matrix-green);">{"SHIP > PLAN"}</span>
                         <span class="text-info">{"│"}</span>
-                        <span>{"CODE::CHEAP"}</span>
+                        <span style="color: var(--warning-amber);">{"CODE::CHEAP"}</span>
                         <span class="text-success">{"│"}</span>
-                        <span>{"IDEAS::EXPENSIVE"}</span>
+                        <span style="color: var(--cyber-pink);">{"IDEAS::EXPENSIVE"}</span>
                         <span class="text-warning">{"│"}</span>
                 {if let Some(group_name) = &rungroup_ctx.selected_group {
                     if let Some(group) = rungroup_ctx.groups.iter().find(|g| &g.name == group_name) {
@@ -157,7 +157,7 @@ pub fn dashboard(props: &DashboardProps) -> Html {
                 } else {
                     html! {}
                 }}
-                        <span>{"v4.2.0"}</span>
+                        <span style="color: var(--matrix-green);">{"v4.2.0"}</span>
                     </div>
                 </div>
             </footer>
