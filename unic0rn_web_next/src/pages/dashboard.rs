@@ -79,29 +79,35 @@ pub fn dashboard(props: &DashboardProps) -> Html {
     let selected_app_for_controls = selected_app.cloned();
     
     html! {
-        <div style="display: flex; flex-direction: column; height: 100vh; background: var(--void-black); color: var(--text-primary); overflow: hidden;">
-            // Top Bar - EXACT replica
-            <div style="height: 40px; background: var(--terminal-gray); border-bottom: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem;">
-                <div style="display: flex; align-items: center; gap: 1rem;">
-                    <span class="neon-text" style="color: var(--cyber-cyan); font-weight: 800; font-size: 1.2rem;">
-                        {"UNIC0RN_v4.2.0"}
-                    </span>
-                    <div style="background: var(--matrix-green); padding: 2px 8px; font-size: 0.75rem; color: black; font-weight: 600;">
-                        {"▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓"}
+        <div class="d-flex flex-column vh-100 bg-dark text-light overflow-hidden">
+            // Top Bar - Bootstrap Navbar
+            <nav class="navbar navbar-dark bg-black border-bottom border-secondary py-1">
+                <div class="container-fluid">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="navbar-brand mb-0 h1 text-info fw-bold">
+                            {"UNIC0RN_v4.2.0"}
+                        </span>
+                        <span class="badge bg-success">
+                            {"▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓"}
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="text-success small">
+                            {"[SYSTEM::ONLINE]"}
+                        </span>
+                        <span class="small">
+                            {if ws_ctx.connected { 
+                                html! { <span class="text-info">{"[⚡CONNECTED]"}</span> }
+                            } else { 
+                                html! { <span class="text-warning">{"[⚠ DISCONNECTED]"}</span> }
+                            }}
+                        </span>
                     </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 1rem;">
-                    <span style="color: var(--matrix-green); font-size: 0.875rem;">
-                        {"[SYSTEM::ONLINE]"}
-                    </span>
-                    <span style="color: var(--cyber-cyan); font-size: 0.875rem;">
-                        {if ws_ctx.connected { "[⚡CONNECTED]" } else { "[⚠ DISCONNECTED]" }}
-                    </span>
-                </div>
-            </div>
+            </nav>
 
-            // Main Layout - 3 panels
-            <div style="flex: 1; display: flex; overflow: hidden;">
+            // Main Layout - Bootstrap Grid
+            <div class="flex-grow-1 d-flex overflow-hidden">
                 // Left Panel - App Matrix
                 <AppList />
                 
@@ -112,16 +118,18 @@ pub fn dashboard(props: &DashboardProps) -> Html {
                 <ControlsPanel app={selected_app_for_controls} />
             </div>
 
-            // Bottom Bar - EXACT from original
-            <div style="height: 30px; background: var(--terminal-gray); border-top: 1px solid var(--grid-lines); display: flex; align-items: center; justify-content: center; gap: 2rem; font-size: 0.75rem; color: var(--text-muted);">
-                <span>{"VIBEC0RE::ENGAGED"}</span>
-                <span style="color: var(--cyber-pink);">{"│"}</span>
-                <span>{"SHIP > PLAN"}</span>
-                <span style="color: var(--cyber-cyan);">{"│"}</span>
-                <span>{"CODE::CHEAP"}</span>
-                <span style="color: var(--matrix-green);">{"│"}</span>
-                <span>{"IDEAS::EXPENSIVE"}</span>
-                <span style="color: var(--warning-amber);">{"│"}</span>
+            // Bottom Bar - Bootstrap Footer
+            <footer class="navbar navbar-dark bg-black border-top border-secondary py-1">
+                <div class="container-fluid justify-content-center">
+                    <div class="d-flex align-items-center gap-3 small text-muted">
+                        <span>{"VIBEC0RE::ENGAGED"}</span>
+                        <span class="text-danger">{"│"}</span>
+                        <span>{"SHIP > PLAN"}</span>
+                        <span class="text-info">{"│"}</span>
+                        <span>{"CODE::CHEAP"}</span>
+                        <span class="text-success">{"│"}</span>
+                        <span>{"IDEAS::EXPENSIVE"}</span>
+                        <span class="text-warning">{"│"}</span>
                 {if let Some(group_name) = &rungroup_ctx.selected_group {
                     if let Some(group) = rungroup_ctx.groups.iter().find(|g| &g.name == group_name) {
                         let apps_in_group = app_ctx.apps.iter()
@@ -149,8 +157,10 @@ pub fn dashboard(props: &DashboardProps) -> Html {
                 } else {
                     html! {}
                 }}
-                <span>{"v4.2.0"}</span>
-            </div>
+                        <span>{"v4.2.0"}</span>
+                    </div>
+                </div>
+            </footer>
             
             // File viewer modal
             {if let Some((filename, content)) = &app_ctx.file_viewer {

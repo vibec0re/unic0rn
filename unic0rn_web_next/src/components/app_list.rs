@@ -127,8 +127,7 @@ pub fn app_list() -> Html {
                 
                 <button
                     onclick={on_toggle_upload}
-                    class="cyber-btn"
-                    style="width: 100%; margin-bottom: 0.5rem; text-align: left; padding-left: 1rem;"
+                    class="btn btn-outline-success w-100 mb-2 text-start"
                 >
                     {"[+] NEW APP"}
                 </button>
