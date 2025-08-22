@@ -58,7 +58,7 @@ pub fn handle_server_message(
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
         }
         ServerMessage::AppStopped { uuid, reason } => {
-            gloo::console::log!("App stopped:", uuid.to_string());
+            gloo::console::log!("🛑 App stopped:", uuid.to_string(), format!("{:?}", reason));
             
             // Hide INT10H canvas when app stops
             hide_app_canvas(uuid);
@@ -76,8 +76,12 @@ pub fn handle_server_message(
                 },
                 _ => crate::types::AppStatus::Stopped,
             };
+            
+            // Update the local app status immediately
             app_dispatch(AppAction::UpdateAppStatus(uuid, status));
-            // Request fresh app list to ensure we have latest state
+            
+            // Then request fresh app list from server
+            // The server should now have the correct stopped status
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
         }
         ServerMessage::StdioOutput { uuid, data, .. } => {

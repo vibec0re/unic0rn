@@ -65,7 +65,26 @@ impl Reducible for AppState {
         
         match action {
             AppAction::SetApps(apps) => {
-                state.apps = apps;
+                // When setting apps from server, preserve any recent local status updates
+                // This prevents race conditions where AppStopped updates get overwritten
+                let mut updated_apps = apps;
+                for app in &mut updated_apps {
+                    // Check if we have a more recent local status for this app
+                    if let Some(existing) = state.apps.iter().find(|a| a.metadata.uuid == app.metadata.uuid) {
+                        // If the existing app is marked as Stopped or Crashed locally, preserve that
+                        match &existing.status {
+                            crate::types::AppStatus::Stopped | crate::types::AppStatus::Crashed { .. } => {
+                                // Keep the local stopped/crashed status if server still thinks it's running
+                                if matches!(app.status, crate::types::AppStatus::Running { .. }) {
+                                    gloo::console::log!("Preserving local stopped status for", app.metadata.uuid.to_string());
+                                    app.status = existing.status.clone();
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                state.apps = updated_apps;
             }
             AppAction::AddApp(app) => {
                 state.apps.push(app);
