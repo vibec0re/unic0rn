@@ -1,0 +1,475 @@
+/* 🦄 V1B3C0R3 CORE STYLES */
+
+:root {
+    --cyber-pink: #FF007F;
+    --cyber-cyan: #00FFFF;
+    --matrix-green: #00FF41;
+    --warning-amber: #FFA500;
+    --error-red: #FF0040;
+    --void-black: #0A0A0A;
+    --terminal-gray: #1A1A1A;
+    --grid-lines: #333333;
+    --text-primary: #E0E0E0;
+    --text-muted: #808080;
+    --cyber-purple: #9D00FF;
+    --neon-blue: #0080FF;
+}
+
+* {
+    font-family: 'Source Code Pro', 'Ubuntu Mono', 'Space Mono', monospace !important;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--void-black);
+    color: var(--text-primary);
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-image: 
+        linear-gradient(0deg, transparent 24%, rgba(51, 51, 51, .05) 25%, rgba(51, 51, 51, .05) 26%, transparent 27%, transparent 74%, rgba(51, 51, 51, .05) 75%, rgba(51, 51, 51, .05) 76%, transparent 77%, transparent),
+        linear-gradient(90deg, transparent 24%, rgba(51, 51, 51, .05) 25%, rgba(51, 51, 51, .05) 26%, transparent 27%, transparent 74%, rgba(51, 51, 51, .05) 75%, rgba(51, 51, 51, .05) 76%, transparent 77%, transparent);
+    background-size: 50px 50px;
+}
+
+#app {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--void-black);
+    border: 1px solid var(--grid-lines);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--grid-lines);
+    border: 1px solid var(--cyber-cyan);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--cyber-cyan);
+    box-shadow: 0 0 5px var(--cyber-cyan);
+}
+
+/* Text selections */
+::selection {
+    background: var(--cyber-pink);
+    color: var(--void-black);
+}
+
+/* Focus styles */
+:focus {
+    outline: 1px solid var(--cyber-cyan);
+    outline-offset: 2px;
+}
+
+/* Links */
+a {
+    color: var(--cyber-cyan);
+    text-decoration: none;
+    transition: all 0.2s;
+}
+
+a:hover {
+    color: var(--matrix-green);
+    text-shadow: 0 0 5px currentColor;
+}
+
+/* Inputs */
+input, select, textarea {
+    background: var(--terminal-gray);
+    border: 1px solid var(--grid-lines);
+    color: var(--text-primary);
+    padding: 0.5rem;
+    font-size: 0.9rem;
+}
+
+input:focus, select:focus, textarea:focus {
+    border-color: var(--cyber-cyan);
+    box-shadow: 0 0 5px var(--cyber-cyan);
+}
+
+/* =============== NOVA TERMINAL EFFECTS =============== */
+
+/* XTerm.js custom styling - NOVA GLOW EFFECTS */
+.terminal-container {
+    background: var(--void-black);
+    padding: 0;
+    height: 100%;
+    width: 100%;
+    min-height: 600px; /* Bigger terminal! */
+    position: relative;
+    overflow: hidden;
+    border: none !important;
+    outline: none !important;
+    box-shadow: 
+        0 0 30px rgba(0, 255, 65, 0.3),
+        0 0 60px rgba(0, 255, 255, 0.2),
+        0 0 90px rgba(255, 0, 255, 0.1),
+        inset 0 0 30px rgba(0, 255, 65, 0.1);
+    animation: nova-pulse 12s ease-in-out infinite;
+}
+
+@keyframes nova-pulse {
+    0%, 100% {
+        box-shadow: 
+            0 0 14px rgba(0, 255, 65, 0.1),
+            0 0 27px rgba(0, 255, 255, 0.07),
+            0 0 40px rgba(255, 0, 255, 0.03),
+            inset 0 0 10px rgba(0, 255, 65, 0.03);
+    }
+    50% {
+        box-shadow: 
+            0 0 20px rgba(0, 255, 65, 0.17),
+            0 0 33px rgba(0, 255, 255, 0.1),
+            0 0 47px rgba(255, 0, 255, 0.07),
+            inset 0 0 13px rgba(0, 255, 65, 0.07);
+    }
+}
+
+.xterm {
+    padding: 8px !important; /* Padding INSIDE the glow container */
+    height: calc(100% - 16px) !important;
+    width: calc(100% - 16px) !important;
+    min-height: 580px;
+    font-size: 14px !important; /* Bigger text! */
+    line-height: 1.4 !important;
+    background: transparent !important;
+    filter: contrast(1.1) brightness(1.05);
+    text-rendering: optimizeSpeed !important;
+    font-variant-numeric: tabular-nums;
+    font-variant-ligatures: none !important;
+    -webkit-font-variant-ligatures: none !important;
+    font-feature-settings: "liga" 0, "clig" 0, "dlig" 0, "hlig" 0 !important;
+}
+
+.xterm .xterm-viewport {
+    background-color: transparent !important;
+}
+
+.xterm .xterm-screen {
+    background-color: transparent !important;
+}
+
+.xterm .xterm-screen canvas {
+    background-color: transparent !important;
+}
+
+/* Glowing cursor */
+.xterm-cursor-layer {
+    color: var(--matrix-green) !important;
+    filter: drop-shadow(0 0 3px var(--matrix-green));
+    animation: cursor-glow 3s ease-in-out infinite;
+}
+
+@keyframes cursor-glow {
+    0%, 100% { filter: drop-shadow(0 0 3px var(--matrix-green)); }
+    50% { filter: drop-shadow(0 0 5px var(--matrix-green)); }
+}
+
+/* HEAVY CRT SCANLINES */
+.terminal-container::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 1px,
+        rgba(0, 0, 0, 0.5) 1px,
+        rgba(0, 0, 0, 0.5) 2px,
+        transparent 2px,
+        transparent 3px,
+        rgba(0, 255, 65, 0.08) 3px,
+        rgba(0, 255, 65, 0.08) 4px
+    );
+    pointer-events: none;
+    opacity: 0.2;
+    mix-blend-mode: multiply;
+}
+
+/* CHROMATIC ABERRATION */
+@keyframes chromatic {
+    0%, 100% {
+        text-shadow: 
+            -0.2px 0 rgba(255, 0, 255, 0.15),
+            0.2px 0 rgba(0, 255, 255, 0.15),
+            0 0 2px rgba(0, 255, 65, 0.2);
+    }
+    50% {
+        text-shadow: 
+            -0.3px 0 rgba(255, 0, 255, 0.2),
+            0.3px 0 rgba(0, 255, 255, 0.2),
+            0 0 3px rgba(0, 255, 65, 0.25);
+    }
+}
+
+/* NOVA TEXT GLOW with subtle CHROMATIC ABERRATION */
+.xterm .xterm-rows > div {
+    text-shadow: 
+        -0.2px 0 rgba(255, 0, 255, 0.15),
+        0.2px 0 rgba(0, 255, 255, 0.15),
+        0 0 2px rgba(0, 255, 65, 0.2),
+        0 0 3px rgba(0, 255, 65, 0.1);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    animation: chromatic 15s ease-in-out infinite;
+}
+
+/* Extra glow for bright colors */
+.xterm .xterm-fg-brgreen {
+    text-shadow: 
+        0 0 2px #33FF00,
+        0 0 3px #33FF00,
+        0 0 5px #33FF00,
+        0 0 7px rgba(51, 255, 0, 0.17) !important;
+}
+
+.xterm .xterm-fg-brcyan {
+    text-shadow: 
+        0 0 2px #00FFFF,
+        0 0 3px #00FFFF,
+        0 0 5px #00FFFF,
+        0 0 7px rgba(0, 255, 255, 0.17) !important;
+}
+
+/* Glowing text effect - NOVA ENHANCED */
+.xterm .xterm-bold {
+    text-shadow: 
+        0 0 2px currentColor,
+        0 0 3px currentColor,
+        0 0 5px rgba(0, 255, 65, 0.17);
+    filter: brightness(1.1);
+}
+
+/* FULL SPECTRUM SCANLINE OVERLAY - MORE COLORS! */
+.terminal-container::before {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    background: linear-gradient(
+        45deg,
+        rgba(255, 0, 0, 0.15),      /* Red */
+        rgba(255, 63, 0, 0.15),      /* Orange-Red */
+        rgba(255, 127, 0, 0.15),     /* Orange */
+        rgba(255, 191, 0, 0.15),     /* Gold */
+        rgba(255, 255, 0, 0.15),     /* Yellow */
+        rgba(191, 255, 0, 0.15),     /* Lime */
+        rgba(127, 255, 0, 0.15),     /* Yellow-Green */
+        rgba(0, 255, 0, 0.15),       /* Green */
+        rgba(0, 255, 127, 0.15),     /* Spring Green */
+        rgba(0, 255, 255, 0.15),     /* Cyan */
+        rgba(0, 127, 255, 0.15),     /* Sky Blue */
+        rgba(0, 0, 255, 0.15),       /* Blue */
+        rgba(127, 0, 255, 0.15),     /* Violet */
+        rgba(255, 0, 255, 0.15),     /* Magenta */
+        rgba(255, 0, 127, 0.15),     /* Rose */
+        rgba(255, 0, 0, 0.15)        /* Back to Red */
+    );
+    background-size: 600% 600%;
+    animation: spectrum-shift 15s ease infinite;
+    z-index: 0; /* Behind content */
+    filter: blur(40px);
+    opacity: 0.5;
+}
+
+@keyframes spectrum-shift {
+    0% { background-position: 0% 50%; }
+    25% { background-position: 50% 100%; }
+    50% { background-position: 100% 50%; }
+    75% { background-position: 50% 0%; }
+    100% { background-position: 0% 50%; }
+}
+
+/* NOVA FLICKER EFFECT */
+@keyframes nova-flicker {
+    0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+        opacity: 1;
+        filter: brightness(1) contrast(1);
+    }
+    20%, 24%, 55% {
+        opacity: 0.95;
+        filter: brightness(1.2) contrast(1.1);
+    }
+    22% {
+        opacity: 0.98;
+        filter: brightness(0.9) contrast(0.95);
+    }
+}
+
+.terminal-container {
+    animation: nova-pulse 12s ease-in-out infinite, nova-flicker 30s linear infinite;
+}
+
+/* PHOSPHOR BURN-IN EFFECT */
+.xterm::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 255, 65, 0.02) 2px,
+        rgba(0, 255, 65, 0.02) 4px
+    );
+    pointer-events: none;
+    opacity: 0.03;
+}
+
+/* PHOSPHOR BLOOM EFFECT */
+.xterm {
+    position: relative;
+    z-index: 10; /* Above all effects */
+}
+
+.xterm::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(
+        ellipse at center,
+        transparent 0%,
+        rgba(0, 255, 65, 0.02) 50%,
+        rgba(0, 255, 65, 0.05) 100%
+    );
+    pointer-events: none;
+    mix-blend-mode: screen;
+}
+
+/* NEON GRID OVERLAY - VIBEC0RE STYLE */
+.terminal-eff::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+        linear-gradient(rgba(0, 255, 255, 0.08) 2px, transparent 2px),
+        linear-gradient(90deg, rgba(255, 0, 255, 0.08) 2px, transparent 2px);
+    background-size: 50px 50px;
+    pointer-events: none;
+    z-index: 1;
+    animation: grid-move 180s linear infinite; /* ULTRA ULTRA SLOW! */
+    opacity: 0.7;
+}
+
+/* ADDITIONAL DIAGONAL GRID */
+.terminal-eff::after {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+        linear-gradient(45deg, transparent 48%, rgba(0, 255, 65, 0.06) 49%, rgba(0, 255, 65, 0.06) 51%, transparent 52%),
+        linear-gradient(-45deg, transparent 48%, rgba(255, 0, 127, 0.06) 49%, rgba(255, 0, 127, 0.06) 51%, transparent 52%);
+    background-size: 25px 25px;
+    pointer-events: none;
+    z-index: 2;
+    mix-blend-mode: screen;
+    animation: grid-pulse 30s ease-in-out infinite; /* SLOWER PULSE */
+}
+
+@keyframes grid-move {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(50px, 50px); }
+}
+
+@keyframes grid-pulse {
+    0%, 100% { opacity: 0.5; transform: scale(1) rotate(0deg); }
+    50% { opacity: 0.9; transform: scale(1.02) rotate(0.5deg); }
+}
+
+/* Scanline effect REMOVED - No moving lines */
+
+/* Transitions */
+* {
+    transition: border-color 0.2s, color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+/* HOLOGRAPHIC SHIMMER EFFECT */
+@keyframes holo-shimmer {
+    0% { 
+        background-position: -200% center;
+    }
+    100% { 
+        background-position: 200% center;
+    }
+}
+
+.terminal-container::after {
+    background: linear-gradient(
+        105deg, 
+        transparent 40%, 
+        rgba(0, 255, 255, 0.1) 50%, 
+        transparent 60%
+    );
+    background-size: 200% 100%;
+    animation: holo-shimmer 90s linear infinite; /* ULTRA SLOW SHIMMER */
+}
+
+/* QUANTUM GLITCH EFFECT */
+@keyframes quantum-glitch {
+    0%, 100% { 
+        clip-path: inset(0 0 0 0);
+        transform: translate(0);
+    }
+    20% {
+        clip-path: inset(10% 0 85% 0);
+        transform: translate(-2px);
+    }
+    40% {
+        clip-path: inset(80% 0 5% 0);
+        transform: translate(2px);
+    }
+    60% {
+        clip-path: inset(40% 0 40% 0);
+        transform: translate(0px);
+    }
+    80% {
+        clip-path: inset(95% 0 0 0);
+        transform: translate(1px);
+    }
+}
+
+/* PLASMA GLOW */
+@keyframes plasma-glow {
+    0%, 100% {
+        filter: hue-rotate(0deg) saturate(1);
+    }
+    50% {
+        filter: hue-rotate(30deg) saturate(1.2);
+    }
+}
+
+.terminal-container {
+    animation: 
+        nova-pulse 30s ease-in-out infinite,
+        nova-flicker 45s linear infinite,
+        plasma-glow 120s ease-in-out infinite; /* ULTRA SLOW PLASMA */
+}

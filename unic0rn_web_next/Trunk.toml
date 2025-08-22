@@ -1,0 +1,21 @@
+[[hooks]]
+stage = "pre_build"
+command = "sh"
+command_arguments = ["-c", "echo '🦄 Building V1B3C0R3 WEB 2.0...'"]
+
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", "echo '✨ WEB 2.0 READY! Access at http://localhost:8080'"]
+
+[serve]
+address = "127.0.0.1"
+port = 8080
+open = false
+
+[build]
+target = "index.html"
+release = false
+dist = "dist"
+public_url = "/"
+filehash = false

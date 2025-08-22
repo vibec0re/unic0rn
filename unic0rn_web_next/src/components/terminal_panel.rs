@@ -1,0 +1,520 @@
+use yew::prelude::*;
+use wasm_bindgen::prelude::*;
+use uuid::Uuid;
+use crate::types::{AppInfo, ClientMessage};
+use crate::contexts::{WebSocketContext, AppContext, TerminalContext};
+use base64::Engine;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window)]
+    fn eval(s: &str) -> JsValue;
+}
+
+pub enum Msg {
+    InitTerminal,
+    WriteOutput(Vec<u8>),
+    HandleTTYInput,
+    ClearTerminal,
+    AppChanged(Option<AppInfo>),
+    ContextsUpdated,
+}
+
+#[derive(Properties, Clone)]
+pub struct Props {
+    pub app: Option<AppInfo>,
+}
+
+impl PartialEq for Props {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.app, &other.app) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.metadata.uuid == b.metadata.uuid,
+            _ => false,
+        }
+    }
+}
+
+pub struct TerminalPanel {
+    terminal_ref: NodeRef,
+    terminal_initialized: bool,
+    current_app: Option<AppInfo>,
+    ws_ctx: Option<WebSocketContext>,
+    app_ctx: Option<AppContext>,
+    terminal_ctx: Option<TerminalContext>,
+    tty_input_interval: Option<gloo::timers::callback::Interval>,
+}
+
+impl Component for TerminalPanel {
+    type Message = Msg;
+    type Properties = Props;
+
+    fn create(ctx: &Context<Self>) -> Self {
+        gloo::console::log!("🚀 TerminalPanel::create called");
+        
+        // DON'T schedule terminal setup here - wait for rendered()
+        
+        Self {
+            terminal_ref: NodeRef::default(),
+            terminal_initialized: false,
+            current_app: ctx.props().app.clone(),
+            ws_ctx: None,
+            app_ctx: None,
+            terminal_ctx: None,
+            tty_input_interval: None,
+        }
+    }
+
+    fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
+        match msg {
+            Msg::InitTerminal => {
+                gloo::console::log!("📦 Msg::InitTerminal received");
+                
+                // Initialize the single terminal if not done
+                if !self.terminal_initialized {
+                    self.initialize_terminal();
+                    self.terminal_initialized = true;
+                }
+                
+                // Attach to current app's TTY if we have an app
+                if let Some(app) = &self.current_app {
+                    let uuid = app.metadata.uuid;
+                    self.attach_to_app(uuid);
+                    
+                    // Setup TTY input polling for this app
+                    if let Some(ws_ctx) = &self.ws_ctx {
+                        self.setup_tty_input_handler(uuid, ws_ctx.clone());
+                    }
+                }
+                false
+            }
+            
+            Msg::WriteOutput(data) => {
+                if self.current_app.is_some() {
+                    self.write_to_terminal(&data);
+                }
+                false
+            }
+            
+            Msg::HandleTTYInput => {
+                // Handled by the interval callback
+                false
+            }
+            
+            Msg::ClearTerminal => {
+                if let Some(app) = &self.current_app {
+                    self.clear_terminal();
+                    
+                    // Send clear message to server
+                    if let Some(ws_ctx) = &self.ws_ctx {
+                        ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                            ClientMessage::ClearOutput { uuid: app.metadata.uuid }
+                        ));
+                    }
+                }
+                false
+            }
+            
+            Msg::AppChanged(new_app) => {
+                gloo::console::log!("📱 App changed!");
+                
+                let old_uuid = self.current_app.as_ref().map(|a| a.metadata.uuid);
+                let new_uuid = new_app.as_ref().map(|a| a.metadata.uuid);
+                
+                // Clean up old interval if app changed
+                if old_uuid != new_uuid {
+                    self.tty_input_interval = None;
+                }
+                
+                self.current_app = new_app;
+                
+                // If terminal exists and we have a new app, attach to it
+                if self.terminal_initialized {
+                    if let Some(uuid) = new_uuid {
+                        self.attach_to_app(uuid);
+                        
+                        // Setup new TTY input handler
+                        if let Some(ws_ctx) = &self.ws_ctx {
+                            self.setup_tty_input_handler(uuid, ws_ctx.clone());
+                        }
+                    }
+                }
+                
+                true
+            }
+            
+            Msg::ContextsUpdated => {
+                // Check for output updates
+                if let Some(app) = &self.current_app {
+                    let uuid = app.metadata.uuid;
+                    
+                    // Write any new output
+                    if let Some(terminal_ctx) = &self.terminal_ctx {
+                        if terminal_ctx.attached_ttys.contains(&uuid) {
+                            if let Some(outputs) = terminal_ctx.tty_outputs.get(&uuid) {
+                                for data in outputs {
+                                    self.write_to_terminal(data);
+                                }
+                            }
+                        }
+                    } else if let Some(app_ctx) = &self.app_ctx {
+                        if let Some(outputs) = app_ctx.terminal_outputs.get(&uuid) {
+                            let combined = outputs.join("").into_bytes();
+                            self.write_to_terminal(&combined);
+                        }
+                    }
+                }
+                false
+            }
+        }
+    }
+
+    fn changed(&mut self, ctx: &Context<Self>, old_props: &Self::Properties) -> bool {
+        let new_app = &ctx.props().app;
+        let old_app = &old_props.app;
+        
+        // Check if app actually changed
+        let app_changed = match (old_app, new_app) {
+            (None, None) => false,
+            (Some(a), Some(b)) => a.metadata.uuid != b.metadata.uuid,
+            _ => true,
+        };
+        
+        if app_changed {
+            ctx.link().send_message(Msg::AppChanged(new_app.clone()));
+        }
+        
+        true
+    }
+
+    fn view(&self, ctx: &Context<Self>) -> Html {
+        let on_clear = ctx.link().callback(|_| Msg::ClearTerminal);
+        
+        html! {
+            <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
+                <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: rgba(26, 22, 28, 0.98); display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
+                    <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4); text-transform: uppercase;">
+                        {if let Some(app) = &self.current_app {
+                            format!("⟦ {} ⟧", app.metadata.about.name)
+                        } else {
+                            "⟦ TERMINAL ⟧".to_string()
+                        }}
+                    </div>
+                    {if self.current_app.is_some() {
+                        html! {
+                            <button
+                                onclick={on_clear}
+                                class="cyber-btn"
+                                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                            >
+                                {"[×] CLEAR"}
+                            </button>
+                        }
+                    } else {
+                        html! {}
+                    }}
+                </div>
+                
+                <div class="terminal-container" tabindex="0">
+                    <div class="terminal-eff">
+                    <div 
+                        ref={self.terminal_ref.clone()}
+                        id="xterm-main"
+                        class="xterm"
+                        style="height: 100%; width: 100%; outline: none;"
+                        tabindex="0"
+                    >
+                    </div>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+
+    fn rendered(&mut self, ctx: &Context<Self>, first_render: bool) {
+        if first_render {
+            gloo::console::log!("🎨 TerminalPanel first render!");
+            
+            // Get contexts from component scope
+            let (ws_ctx, _) = ctx.link()
+                .context::<WebSocketContext>(ctx.link().callback(|_| Msg::ContextsUpdated))
+                .expect("WebSocketContext not found");
+            
+            let (app_ctx, _) = ctx.link()
+                .context::<AppContext>(ctx.link().callback(|_| Msg::ContextsUpdated))
+                .expect("AppContext not found");
+            
+            let (terminal_ctx, _) = ctx.link()
+                .context::<TerminalContext>(ctx.link().callback(|_| Msg::ContextsUpdated))
+                .expect("TerminalContext not found");
+            
+            self.ws_ctx = Some(ws_ctx.clone());
+            self.app_ctx = Some(app_ctx.clone());
+            self.terminal_ctx = Some(terminal_ctx.clone());
+        }
+        
+        // Wait for the single terminal DOM element to exist
+        if !self.terminal_initialized {
+            let link = ctx.link().clone();
+            
+            let check_element_script = r#"
+                const checkElement = () => {
+                    const elem = document.getElementById('xterm-main');
+                    if (elem) {
+                        console.log('✅ Terminal element found!');
+                        window.rustTerminalReady = true;
+                    } else {
+                        console.log('⏳ Waiting for terminal element...');
+                        requestAnimationFrame(checkElement);
+                    }
+                };
+                checkElement();
+            "#;
+            
+            let _ = eval(&check_element_script);
+            
+            // Poll for terminal element ready
+            gloo::timers::callback::Interval::new(50, move || {
+                if let Some(window) = web_sys::window() {
+                    if let Ok(ready) = js_sys::Reflect::get(&window, &"rustTerminalReady".into()) {
+                        if ready.as_bool().unwrap_or(false) {
+                            gloo::console::log!("🎯 Terminal element ready!");
+                            let _ = js_sys::Reflect::set(&window, &"rustTerminalReady".into(), &JsValue::NULL);
+                            link.send_message(Msg::InitTerminal);
+                        }
+                    }
+                }
+            }).forget();
+        }
+    }
+
+    fn destroy(&mut self, _ctx: &Context<Self>) {
+        gloo::console::log!("💀 TerminalPanel::destroy called");
+        
+        // Clean up the single terminal
+        if self.terminal_initialized {
+            let cleanup_script = r#"
+                if (window.mainTerminal) {
+                    window.mainTerminal.dispose();
+                    delete window.mainTerminal;
+                    console.log('🧹 Cleaned up main terminal');
+                }
+            "#;
+            
+            let _ = eval(&cleanup_script);
+        }
+        
+        // Clear interval
+        self.tty_input_interval = None;
+    }
+}
+
+impl TerminalPanel {
+    fn initialize_terminal(&self) {
+        gloo::console::log!("🚀 Initializing main terminal");
+        
+        let init_script = r#"
+            console.log('🚀 Initializing main terminal...');
+            
+            // Check if terminal already exists
+            if (window.mainTerminal) {
+                console.log('✅ Main terminal already exists');
+            } else {
+            
+            const termElement = document.getElementById('xterm-main');
+            if (!termElement) {
+                console.error('❌ Terminal element xterm-main not found!');
+            } else if (typeof Terminal === 'undefined') {
+                console.error('❌ Terminal (xterm.js) not available!');
+            } else {
+            
+            // Create terminal instance
+            const term = new Terminal({
+                theme: {
+                    background: '#0A0A0A',
+                    foreground: '#00FF41',
+                    cursor: '#00FF41',
+                    cursorBlink: true,
+                    selection: 'rgba(0, 255, 0, 0.3)',
+                },
+                fontSize: 14,
+                fontFamily: 'Courier New, monospace',
+                cursorBlink: true,
+                cols: 120,
+                rows: 30,
+                convertEol: true,
+                disableStdin: false,
+                cursorStyle: 'block'
+            });
+            
+            term.open(termElement);
+            term.focus();
+            
+            // Make terminal clickable
+            termElement.onclick = () => {
+                console.log('🎯 Terminal clicked, focusing...');
+                term.focus();
+            };
+            termElement.style.cursor = 'text';
+            
+            // Fit addon if available
+            if (window.FitAddon) {
+                const fitAddon = new FitAddon.FitAddon();
+                term.loadAddon(fitAddon);
+                setTimeout(() => {
+                    fitAddon.fit();
+                    console.log(`📐 Terminal fitted: ${term.cols}x${term.rows}`);
+                }, 100);
+                
+                window.addEventListener('resize', () => {
+                    fitAddon.fit();
+                });
+            }
+            
+            window.mainTerminal = term;
+            
+            // Setup TTY input handling - will be attached to specific app
+            term.onData((data) => {
+                console.log('🎹 TTY onData fired! Length:', data.length);
+                if (window.currentAppUuid) {
+                    window.ttyInput = data;
+                    window.ttyInputUuid = window.currentAppUuid;
+                    window.rustTtyHandler = true;
+                    window.dispatchEvent(new CustomEvent('ttyinput'));
+                }
+            });
+            
+            // Handle special keys
+            term.onKey((event) => {
+                const { key, domEvent } = event;
+                
+                const specialKeys = {
+                    'ArrowUp': '\\x1b[A',
+                    'ArrowDown': '\\x1b[B',
+                    'ArrowRight': '\\x1b[C',
+                    'ArrowLeft': '\\x1b[D',
+                    'Home': '\\x1b[H',
+                    'End': '\\x1b[F',
+                    'PageUp': '\\x1b[5~',
+                    'PageDown': '\\x1b[6~',
+                    'Delete': '\\x1b[3~',
+                    'Insert': '\\x1b[2~'
+                };
+                
+                if (specialKeys[domEvent.key]) {
+                    if (window.currentAppUuid) {
+                        window.ttyInput = specialKeys[domEvent.key];
+                        window.ttyInputUuid = window.currentAppUuid;
+                        window.rustTtyHandler = true;
+                        window.dispatchEvent(new CustomEvent('ttyinput'));
+                    }
+                    domEvent.preventDefault();
+                }
+            });
+            
+            console.log('✅ Main terminal initialized');
+            }
+            }
+        "#;
+        
+        let _ = eval(&init_script);
+    }
+    
+    fn attach_to_app(&self, uuid: Uuid) {
+        gloo::console::log!(format!("🔗 Attaching terminal to app {}", uuid));
+        
+        let attach_script = format!(r#"
+            window.currentAppUuid = '{}';
+            console.log('🔗 Terminal attached to app {}');
+            console.log('🔍 mainTerminal exists:', !!window.mainTerminal);
+            console.log('🔍 currentAppUuid set to:', window.currentAppUuid);
+            
+            // Clear terminal for new app
+            if (window.mainTerminal) {{
+                window.mainTerminal.clear();
+                console.log('✨ Terminal cleared for new app');
+            }} else {{
+                console.error('❌ mainTerminal not found when attaching!');
+            }}
+        "#, uuid, uuid);
+        
+        let _ = eval(&attach_script);
+        
+        // Write any buffered output for this app
+        if let Some(terminal_ctx) = &self.terminal_ctx {
+            if let Some(outputs) = terminal_ctx.tty_outputs.get(&uuid) {
+                gloo::console::log!(format!("📦 Writing {} buffered outputs", outputs.len()));
+                for data in outputs {
+                    self.write_to_terminal(data);
+                }
+            }
+        }
+    }
+    
+    fn write_to_terminal(&self, data: &[u8]) {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+        let write_script = format!(r#"
+            if (window.mainTerminal) {{
+                const binaryString = atob('{}');
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {{
+                    bytes[i] = binaryString.charCodeAt(i);
+                }}
+                window.mainTerminal.write(bytes);
+            }}
+        "#, encoded);
+        
+        let _ = eval(&write_script);
+    }
+    
+    fn clear_terminal(&self) {
+        let clear_script = r#"
+            if (window.mainTerminal) {
+                window.mainTerminal.clear();
+                console.log('✨ Terminal cleared');
+            }
+        "#;
+        
+        let _ = eval(&clear_script);
+    }
+    
+    
+    fn setup_tty_input_handler(&mut self, uuid: Uuid, ws_ctx: WebSocketContext) {
+        gloo::console::log!(format!("⚡ Setting up TTY input handler for {}", uuid));
+        
+        // Clear any existing interval
+        self.tty_input_interval = None;
+        
+        // Setup polling interval for TTY input
+        let interval = gloo::timers::callback::Interval::new(50, move || {
+            if let Some(window) = web_sys::window() {
+                if let Ok(flag) = js_sys::Reflect::get(&window, &"rustTtyHandler".into()) {
+                    if flag.as_bool().unwrap_or(false) {
+                        let _ = js_sys::Reflect::set(&window, &"rustTtyHandler".into(), &false.into());
+                        
+                        if let Ok(input_uuid) = js_sys::Reflect::get(&window, &"ttyInputUuid".into()) {
+                            if let Some(input_uuid_str) = input_uuid.as_string() {
+                                if input_uuid_str == uuid.to_string() {
+                                    if let Ok(input) = js_sys::Reflect::get(&window, &"ttyInput".into()) {
+                                        if let Some(input_str) = input.as_string() {
+                                            gloo::console::log!(format!("📤 Sending TTY input: {:?}", input_str));
+                                            let input_bytes = input_str.as_bytes().to_vec();
+                                            ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                ClientMessage::TTYInput { 
+                                                    uuid, 
+                                                    data: input_bytes 
+                                                }
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        
+        self.tty_input_interval = Some(interval);
+    }
+}
