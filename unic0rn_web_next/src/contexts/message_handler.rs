@@ -388,54 +388,56 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
 fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
     gloo::console::log!(format!("🎨 Canvas command for {}: {:?}", uuid, cmd));
     
-    // Get canvas element
+    // Get canvas element with app-specific ID
     let window = web_sys::window().unwrap();
     let document = window.document().unwrap();
+    let container_id = format!("int10h-container-{}", uuid);
+    let canvas_id = format!("int10h-canvas-{}", uuid);
     
     match cmd {
         CanvasCommand::EnterGraphicsMode => {
             // Graphics mode already set by parser
-            gloo::console::log!("🎨 INT10H Graphics Mode ACTIVATED");
+            gloo::console::log!(format!("🎨 INT10H Graphics Mode ACTIVATED for app {}", uuid));
         }
         CanvasCommand::ExitGraphicsMode => {
             // Graphics mode already cleared by parser
-            gloo::console::log!("📺 INT10H Graphics Mode DEACTIVATED");
+            gloo::console::log!(format!("📺 INT10H Graphics Mode DEACTIVATED for app {}", uuid));
         }
         CanvasCommand::ShowCanvas => {
-            if let Some(container) = document.get_element_by_id("int10h-container") {
+            if let Some(container) = document.get_element_by_id(&container_id) {
                 let _ = container.set_attribute("style", "display: block; position: absolute; right: 20px; top: 20px; z-index: 1000;");
-                gloo::console::log!("✅ INT10H Canvas SHOWN");
+                gloo::console::log!(format!("✅ INT10H Canvas SHOWN for app {}", uuid));
             } else {
-                gloo::console::error!("❌ int10h-container not found!");
+                gloo::console::error!(format!("❌ {} not found!", container_id));
             }
         }
         CanvasCommand::HideCanvas => {
-            if let Some(container) = document.get_element_by_id("int10h-container") {
+            if let Some(container) = document.get_element_by_id(&container_id) {
                 let _ = container.set_attribute("style", "display: none;");
-                gloo::console::log!("👻 INT10H Canvas HIDDEN");
+                gloo::console::log!(format!("👻 INT10H Canvas HIDDEN for app {}", uuid));
             }
         }
         CanvasCommand::Clear => {
-            if let Some(canvas) = document.get_element_by_id("int10h-canvas") {
+            if let Some(canvas) = document.get_element_by_id(&canvas_id) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
                     if let Ok(Some(ctx)) = canvas.get_context("2d") {
                         if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
                             ctx.set_fill_style(&JsValue::from_str("#0A0A0A"));
                             ctx.fill_rect(0.0, 0.0, 640.0, 480.0);
-                            gloo::console::log!("🧹 INT10H Canvas CLEARED");
+                            gloo::console::log!(format!("🧹 INT10H Canvas CLEARED for app {}", uuid));
                         }
                     }
                 } else {
-                    gloo::console::error!("❌ Failed to cast canvas element!");
+                    gloo::console::error!(format!("❌ Failed to cast canvas element for app {}!", uuid));
                 }
             } else {
-                gloo::console::error!("❌ int10h-canvas element not found!");
+                gloo::console::error!(format!("❌ {} element not found!", canvas_id));
             }
         }
         CanvasCommand::Blit { x, y, width, height, data } => {
-            gloo::console::log!(format!("🎨 BLIT: {}x{} at ({},{}), {} bytes", width, height, x, y, data.len()));
+            gloo::console::log!(format!("🎨 BLIT for app {}: {}x{} at ({},{}), {} bytes", uuid, width, height, x, y, data.len()));
             
-            if let Some(canvas) = document.get_element_by_id("int10h-canvas") {
+            if let Some(canvas) = document.get_element_by_id(&canvas_id) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
                     if let Ok(Some(ctx)) = canvas.get_context("2d") {
                         if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
@@ -459,9 +461,9 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                             ) {
                                 // Draw to canvas
                                 let _ = ctx.put_image_data(&image_data, *x as f64, *y as f64);
-                                gloo::console::log!("✅ BLIT complete!");
+                                gloo::console::log!(format!("✅ BLIT complete for app {}!", uuid));
                             } else {
-                                gloo::console::error!("❌ Failed to create ImageData");
+                                gloo::console::error!(format!("❌ Failed to create ImageData for app {}", uuid));
                             }
                         }
                     }
