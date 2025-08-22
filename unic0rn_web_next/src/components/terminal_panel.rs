@@ -139,26 +139,6 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
             
             {if let Some(app) = &props.app {
                 let uuid = app.metadata.uuid;
-                
-                // ALWAYS spawn xterm for ANY selected app - no waiting!
-                gloo::console::log!(format!("🚀 AUTO-SPAWNING XTERM for app {}!", uuid));
-                
-                // Check if terminal already exists before initializing
-                let check_exists_script = format!(r#"
-                    !!(window.terminals && window.terminals['{}'])
-                "#, uuid);
-                
-                let terminal_exists = eval(&check_exists_script).as_bool().unwrap_or(false);
-                
-                if !terminal_exists {
-                    gloo::console::log!(format!("📝 Terminal doesn't exist yet, will initialize for {}", uuid));
-                    
-                    // Initialize terminal immediately using a timeout
-                    let uuid_for_init = uuid.clone();
-                    let terminal_ctx_for_init = terminal_ctx.clone();
-                    let _ws_ctx_for_init = ws_ctx.clone();
-                        
-                        gloo::timers::callback::Timeout::new(100, move || {
                         gloo::console::log!(format!("⏰ Timer triggered for terminal init: {}", uuid_for_init));
                         
                         let container_id = format!("xterm-container-{}", uuid_for_init);
