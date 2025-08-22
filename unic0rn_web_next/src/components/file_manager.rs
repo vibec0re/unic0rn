@@ -107,8 +107,12 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                     if let Some(files) = input.files() {
                                         if let Some(file) = files.item(0) {
                                             let filename = file.name();
-                                            let filepath = format!("{}/{}", &*current_dir, filename);
-                                            gloo::console::log!("Uploading file to:", &filepath);
+                                            // Don't add path prefix, just use filename for now
+                                            // let filepath = format!("{}/{}", &*current_dir, filename);
+                                            let filepath = filename.clone();
+                                            gloo::console::log!("📤 Uploading file:", &filepath);
+                                            gloo::console::log!("📁 Current dir:", &*current_dir);
+                                            gloo::console::log!("🆔 App UUID:", uuid.to_string());
                                             
                                             let reader = FileReader::new().unwrap();
                                             let ws_ctx = ws_ctx.clone();
@@ -122,6 +126,8 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                                         let data = array.to_vec();
                                                         
                                                         // Upload the file
+                                                        gloo::console::log!(format!("📦 Sending UploadFile: uuid={}, filename={}, size={} bytes", 
+                                                            uuid, &filepath, data.len()));
                                                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                             ClientMessage::UploadFile { 
                                                                 uuid,

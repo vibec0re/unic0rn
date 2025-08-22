@@ -82,6 +82,10 @@ pub fn handle_server_message(
             app_dispatch(AppAction::UpdateMetrics(uuid, metrics));
         }
         ServerMessage::FileList { uuid, files } => {
+            gloo::console::log!(format!("📂 Received FileList for {}: {} files", uuid, files.len()));
+            for file in &files {
+                gloo::console::log!(format!("  📄 {} ({} bytes, dir: {})", file.name, file.size, file.is_dir));
+            }
             app_dispatch(AppAction::SetAppFiles(uuid, files));
         }
         ServerMessage::FileData { uuid, filename, data } => {
@@ -112,13 +116,19 @@ pub fn handle_server_message(
             // Otherwise show in file viewer
             app_dispatch(AppAction::ShowFileViewer(filename, data));
         }
-        ServerMessage::FileUploaded { uuid: _, filename } => {
-            gloo::console::log!("File uploaded:", &filename);
-            // File list will be sent automatically by server
+        ServerMessage::FileUploaded { uuid, filename } => {
+            gloo::console::log!(format!("✅ File uploaded: {} for app {}", &filename, uuid));
+            // Request updated file list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+            ));
         }
-        ServerMessage::FileDeleted { uuid: _, filename } => {
-            gloo::console::log!("File deleted:", &filename);
-            // File list will be sent automatically by server
+        ServerMessage::FileDeleted { uuid, filename } => {
+            gloo::console::log!(format!("🗑️ File deleted: {} for app {}", &filename, uuid));
+            // Request updated file list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+            ));
         }
         ServerMessage::TTYAttached { uuid } => {
             gloo::console::log!(format!("🔌 TTY attached to app: {}", uuid));
