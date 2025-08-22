@@ -485,7 +485,7 @@ input:focus, select:focus, textarea:focus {
 .canvas-overlay-container {
     position: absolute;
     right: 80px;
-    top: 80px;
+    top: 100px;
     z-index: 100;
     width: 640px;
     height: 480px;

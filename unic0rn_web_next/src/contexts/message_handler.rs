@@ -245,6 +245,7 @@ enum CanvasCommand {
     ExitGraphicsMode,   // \x1b[00
     ShowCanvas,         // \x1b[?10h
     HideCanvas,         // \x1b[?10l
+    SetMode320x240,     // \x1b[?10;4h - 320x240 scaled 2x
     Clear,              // \x1b[10;CLR
     Blit { x: u32, y: u32, width: u32, height: u32, data: Vec<u8> },
 }
@@ -289,7 +290,18 @@ fn parse_int10h_sequences_with_buffer(input: &str, _uuid: &Uuid) -> (String, Vec
                     chars.next(); // consume '?'
                     if let Some('1') = chars.next() {
                         if let Some('0') = chars.next() {
-                            if let Some(cmd) = chars.next() {
+                            // Check for mode setting \x1b[?10;4h
+                            if chars.peek() == Some(&';') {
+                                chars.next(); // consume ';'
+                                if chars.peek() == Some(&'4') {
+                                    chars.next(); // consume '4'
+                                    if chars.peek() == Some(&'h') {
+                                        chars.next(); // consume 'h'
+                                        canvas_commands.push(CanvasCommand::SetMode320x240);
+                                        continue;
+                                    }
+                                }
+                            } else if let Some(cmd) = chars.next() {
                                 if cmd == 'h' {
                                     canvas_commands.push(CanvasCommand::ShowCanvas);
                                     continue;
@@ -444,6 +456,21 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                 let _ = container.set_attribute("style", "display: none;");
             }
         }
+        CanvasCommand::SetMode320x240 => {
+            // Set canvas to scale 2x for 320x240 mode
+            if let Some(canvas) = document.get_element_by_id(&canvas_id) {
+                // Store scaling mode for BLIT operations
+                let window = web_sys::window().unwrap();
+                let _ = js_sys::Reflect::set(
+                    &window, 
+                    &format!("int10h_scale_{}", uuid).into(),
+                    &JsValue::from(2)
+                );
+                
+                // Set pixelated rendering via attribute
+                let _ = canvas.set_attribute("style", "image-rendering: pixelated; image-rendering: -moz-crisp-edges; image-rendering: crisp-edges;");
+            }
+        }
         CanvasCommand::Clear => {
             if let Some(canvas) = document.get_element_by_id(&canvas_id) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
@@ -462,6 +489,17 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
                     if let Ok(Some(ctx)) = canvas.get_context("2d") {
                         if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
+                            // Check if we're in 2x scaling mode
+                            let window = web_sys::window().unwrap();
+                            let scale = if let Ok(scale_val) = js_sys::Reflect::get(
+                                &window,
+                                &format!("int10h_scale_{}", uuid).into()
+                            ) {
+                                scale_val.as_f64().unwrap_or(1.0) as u32
+                            } else {
+                                1
+                            };
+                            
                             // Convert RGB888 to RGBA for canvas
                             let mut rgba_data = Vec::with_capacity((width * height * 4) as usize);
                             for chunk in data.chunks(3) {
@@ -473,15 +511,40 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                                 }
                             }
                             
-                            // Create ImageData
+                            // Create ImageData at original size
                             let clamped = wasm_bindgen::Clamped(&rgba_data[..]);
                             if let Ok(image_data) = ImageData::new_with_u8_clamped_array_and_sh(
                                 clamped,
                                 *width,
                                 *height,
                             ) {
-                                // Draw to canvas
-                                let _ = ctx.put_image_data(&image_data, *x as f64, *y as f64);
+                                if scale == 2 {
+                                    // Draw scaled 2x using drawImage
+                                    // First put image data to a temp canvas
+                                    let temp_canvas = document.create_element("canvas").unwrap()
+                                        .dyn_into::<HtmlCanvasElement>().unwrap();
+                                    temp_canvas.set_width(*width);
+                                    temp_canvas.set_height(*height);
+                                    
+                                    if let Ok(Some(temp_ctx)) = temp_canvas.get_context("2d") {
+                                        if let Ok(temp_ctx) = temp_ctx.dyn_into::<CanvasRenderingContext2d>() {
+                                            let _ = temp_ctx.put_image_data(&image_data, 0.0, 0.0);
+                                            
+                                            // Now draw scaled to main canvas
+                                            ctx.set_image_smoothing_enabled(false);
+                                            let _ = ctx.draw_image_with_html_canvas_element_and_dw_and_dh(
+                                                &temp_canvas,
+                                                (*x * scale) as f64,
+                                                (*y * scale) as f64,
+                                                (*width * scale) as f64,
+                                                (*height * scale) as f64
+                                            );
+                                        }
+                                    }
+                                } else {
+                                    // Draw normally at 1:1
+                                    let _ = ctx.put_image_data(&image_data, *x as f64, *y as f64);
+                                }
                             }
                         }
                     }
