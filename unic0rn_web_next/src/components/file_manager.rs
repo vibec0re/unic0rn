@@ -1,0 +1,287 @@
+use yew::prelude::*;
+use wasm_bindgen::{JsCast, closure::Closure};
+use web_sys::FileReader;
+use uuid::Uuid;
+use crate::types::{FileInfo, ClientMessage};
+use crate::contexts::{use_websocket, use_app_context};
+
+#[derive(Properties, Clone, PartialEq)]
+pub struct FileManagerProps {
+    pub app_uuid: Uuid,
+}
+
+fn format_file_size(size: u64) -> String {
+    if size < 1024 {
+        format!("{} B", size)
+    } else if size < 1024 * 1024 {
+        format!("{:.1} KB", size as f64 / 1024.0)
+    } else {
+        format!("{:.1} MB", size as f64 / 1_048_576.0)
+    }
+}
+
+#[function_component(FileManager)]
+pub fn file_manager(props: &FileManagerProps) -> Html {
+    let ws_ctx = use_websocket();
+    let app_ctx = use_app_context();
+    let current_dir = use_state(|| "/".to_string());
+    let uuid = props.app_uuid;
+    
+    // Request files when directory changes
+    {
+        let ws_ctx = ws_ctx.clone();
+        let current_dir = current_dir.clone();
+        let uuid = uuid.clone();
+        use_effect_with(current_dir.clone(), move |dir| {
+            ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                ClientMessage::ListFiles { 
+                    uuid, 
+                    path: (**dir).clone() 
+                }
+            ));
+        });
+    }
+    
+    // Get files for current app
+    let files = app_ctx.app_files.get(&uuid).cloned().unwrap_or_default();
+    
+    // Navigate to directory
+    let on_navigate_dir = {
+        let current_dir = current_dir.clone();
+        Callback::from(move |new_path: String| {
+            current_dir.set(new_path);
+        })
+    };
+    
+    // Navigate to parent
+    let on_navigate_parent = {
+        let current_dir = current_dir.clone();
+        Callback::from(move |_| {
+            let parent = std::path::Path::new(&**current_dir)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| "/".to_string());
+            current_dir.set(parent);
+        })
+    };
+    
+    html! {
+        <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
+            // Path header
+            <div style="padding: 0.25rem 0.5rem; background: var(--void-black); border-bottom: 1px solid var(--grid-lines); font-size: 0.7rem; color: var(--cyber-pink); font-family: monospace;">
+                {format!("[{}]", &*current_dir)}
+            </div>
+            
+            // Files header with upload button
+            <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
+                <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
+                    {"[+] UPLOAD"}
+                    <input 
+                        type="file" 
+                        style="display: none;"
+                        onchange={{
+                            let ws_ctx = ws_ctx.clone();
+                            let current_dir = current_dir.clone();
+                            Callback::from(move |e: Event| {
+                                if let Ok(input) = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>() {
+                                    if let Some(files) = input.files() {
+                                        if let Some(file) = files.item(0) {
+                                            let filename = file.name();
+                                            let filepath = format!("{}/{}", &*current_dir, filename);
+                                            gloo::console::log!("Uploading file to:", &filepath);
+                                            
+                                            let reader = FileReader::new().unwrap();
+                                            let ws_ctx = ws_ctx.clone();
+                                            
+                                            let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
+                                                let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
+                                                if let Ok(result) = reader.result() {
+                                                    if let Ok(array_buffer) = result.dyn_into::<js_sys::ArrayBuffer>() {
+                                                        let array = js_sys::Uint8Array::new(&array_buffer);
+                                                        let data = array.to_vec();
+                                                        
+                                                        ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                            ClientMessage::UploadFile { 
+                                                                uuid,
+                                                                filename: filepath.clone(),
+                                                                data
+                                                            }
+                                                        ));
+                                                    }
+                                                }
+                                            }) as Box<dyn FnMut(web_sys::Event)>);
+                                            
+                                            reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+                                            reader.read_as_array_buffer(&file).unwrap();
+                                            onload.forget();
+                                        }
+                                    }
+                                }
+                            })
+                        }}
+                    />
+                </label>
+            </div>
+            
+            // File list
+            <div style="max-height: 200px; overflow-y: auto;">
+                {if files.is_empty() {
+                    html! {
+                        <div style="padding: 0.5rem; color: var(--text-muted); font-size: 0.875rem;">
+                            {"No files"}
+                        </div>
+                    }
+                } else {
+                    html! {
+                        <div style="padding: 0 0.5rem;">
+                            // Parent directory navigation
+                            {if &*current_dir != "/" {
+                                html! {
+                                    <FileEntry
+                                        name={"..".to_string()}
+                                        is_dir={true}
+                                        is_parent={true}
+                                        size={0}
+                                        path={"".to_string()}
+                                        app_uuid={uuid}
+                                        on_navigate={on_navigate_parent.clone()}
+                                    />
+                                }
+                            } else {
+                                html! {}
+                            }}
+                            
+                            // Files and directories
+                            {for files.iter().map(|file| {
+                                let on_nav = on_navigate_dir.clone();
+                                let file_path = file.path.clone();
+                                html! {
+                                    <FileEntry
+                                        name={file.name.clone()}
+                                        is_dir={file.is_dir}
+                                        is_parent={false}
+                                        size={file.size}
+                                        path={file.path.clone()}
+                                        app_uuid={uuid}
+                                        on_navigate={Callback::from(move |_| on_nav.emit(file_path.clone()))}
+                                    />
+                                }
+                            })}
+                        </div>
+                    }
+                }}
+            </div>
+        </div>
+    }
+}
+
+#[derive(Properties, Clone, PartialEq)]
+struct FileEntryProps {
+    name: String,
+    is_dir: bool,
+    is_parent: bool,
+    size: u64,
+    path: String,
+    app_uuid: Uuid,
+    on_navigate: Callback<()>,
+}
+
+#[function_component(FileEntry)]
+fn file_entry(props: &FileEntryProps) -> Html {
+    let ws_ctx = use_websocket();
+    let app_ctx = use_app_context();
+    
+    let size_str = if props.is_dir { 
+        "-".to_string() 
+    } else { 
+        format_file_size(props.size) 
+    };
+    
+    let icon = if props.is_dir { "📁" } else { "📄" };
+    let color = if props.is_dir { "var(--cyber-cyan)" } else { "var(--text-primary)" };
+    
+    html! {
+        <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
+            <div 
+                style={format!(
+                    "display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; {}",
+                    if props.is_dir { "cursor: pointer;" } else { "" }
+                )}
+                onclick={if props.is_dir {
+                    let on_nav = props.on_navigate.clone();
+                    Callback::from(move |_| on_nav.emit(()))
+                } else {
+                    Callback::from(|_| {})
+                }}
+            >
+                <span style={format!("color: {}; flex: 1;", color)}>
+                    {icon}{" "}{&props.name}
+                </span>
+                <span style="color: var(--text-muted); margin-right: 0.5rem;">
+                    {size_str}
+                </span>
+            </div>
+            
+            // File actions (only for files, not directories)
+            {if !props.is_dir && !props.is_parent {
+                let uuid = props.app_uuid;
+                let filename = props.path.clone();
+                let filename_show = filename.clone();
+                let filename_dl = filename.clone();
+                let filename_del = filename.clone();
+                let ws_ctx_show = ws_ctx.clone();
+                let ws_ctx_dl = ws_ctx.clone();
+                let ws_ctx_del = ws_ctx.clone();
+                
+                html! {
+                    <div style="display: flex; gap: 0.25rem; margin-top: 0.25rem;">
+                        <button
+                            onclick={Callback::from(move |_| {
+                                ws_ctx_show.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                    ClientMessage::DownloadFile { uuid, filename: filename_show.clone() }
+                                ));
+                            })}
+                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--matrix-green); cursor: pointer;"
+                            class="hover:border-green-500 hover:text-green-400"
+                        >
+                            {"SHOW"}
+                        </button>
+                        <button
+                            onclick={{
+                                let app_ctx_dl = app_ctx.clone();
+                                let ws_ctx_for_dl = ws_ctx_dl.clone();
+                                let filename_for_dl = filename_dl.clone();
+                                Callback::from(move |_| {
+                                    app_ctx_dl.dispatch(crate::contexts::AppAction::SetPendingDownload(uuid, filename_for_dl.clone()));
+                                    ws_ctx_for_dl.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                        ClientMessage::DownloadFile { uuid, filename: filename_for_dl.clone() }
+                                    ));
+                                })
+                            }}
+                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--cyber-cyan); cursor: pointer;"
+                            class="hover:border-cyan-500 hover:text-cyan-400"
+                        >
+                            {"SAVE"}
+                        </button>
+                        <button
+                            onclick={Callback::from(move |_| {
+                                if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 F1L3 {}?", &filename_del)).unwrap_or(false) {
+                                    ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                        ClientMessage::DeleteFile { uuid, filename: filename_del.clone() }
+                                    ));
+                                }
+                            })}
+                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer;"
+                            class="hover:border-red-500 hover:text-red-400"
+                        >
+                            {"D3L"}
+                        </button>
+                    </div>
+                }
+            } else {
+                html! {}
+            }}
+        </div>
+    }
+}

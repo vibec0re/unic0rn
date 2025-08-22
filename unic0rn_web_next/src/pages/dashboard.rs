@@ -63,7 +63,7 @@ pub fn dashboard(props: &DashboardProps) -> Html {
         move |selected| {
             if let Some(uuid) = selected {
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                    crate::types::ClientMessage::ListFiles { uuid: *uuid }
+                    crate::types::ClientMessage::ListFiles { uuid: *uuid, path: "/".to_string() }
                 ));
             }
             || {}

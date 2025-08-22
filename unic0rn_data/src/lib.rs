@@ -235,6 +235,7 @@ pub enum ClientMessage {
     // File operations
     ListFiles {
         uuid: Uuid,
+        path: String,
     },
     UploadFile {
         uuid: Uuid,

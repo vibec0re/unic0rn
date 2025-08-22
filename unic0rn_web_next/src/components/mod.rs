@@ -12,6 +12,7 @@ pub mod controls_panel;
 pub mod upload_modal;
 pub mod file_viewer;
 pub mod error_modal;
+pub mod file_manager;
 
 pub use header::Header;
 pub use sidebar::Sidebar;
@@ -27,3 +28,4 @@ pub use controls_panel::ControlsPanel;
 pub use upload_modal::UploadModal;
 pub use file_viewer::FileViewer;
 pub use error_modal::ErrorModal;
+pub use file_manager::FileManager;
