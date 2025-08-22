@@ -1,0 +1,15 @@
+[package]
+name = "unic0rn_gfx_demo"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+unic0rn_sdk = { path = "../unic0rn_sdk" }
+base64 = "0.22"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "z"
+lto = true

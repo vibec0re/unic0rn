@@ -6,7 +6,7 @@ members = [
     "unic0rn_web_next",
     "unic0rn_hello", "unic0rn_cli", "unic0rn_sdk", "unic0rn_macros",
     "unic0rn_h1there"
-, "unic0rn_hello_server"]
+, "unic0rn_hello_server", "unic0rn_gfx_demo"]
 resolver = "2"
 
 [workspace.package]

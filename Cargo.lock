@@ -2989,6 +2989,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "unic0rn_gfx_demo"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "unic0rn_sdk",
+]
+
+[[package]]
 name = "unic0rn_h1there"
 version = "0.1.0"
 dependencies = [
