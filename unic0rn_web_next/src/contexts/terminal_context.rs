@@ -123,20 +123,19 @@ impl Reducible for TerminalState {
                     // Write to xterm.js terminal if it exists
                     let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
                     let write_script = format!(r#"
-                        if (window.terminals && window.terminals['{}']) {{
-                            console.log('📝 Writing {} bytes to terminal {}');
-                            const term = window.terminals['{}'];
+                        if (window.mainTerminal && window.currentAppUuid === '{}') {{
+                            console.log('📝 Writing {} bytes to terminal for app {}');
                             const binaryString = atob('{}');
                             // Convert to Uint8Array for proper byte handling
                             const bytes = new Uint8Array(binaryString.length);
                             for (let i = 0; i < binaryString.length; i++) {{
                                 bytes[i] = binaryString.charCodeAt(i);
                             }}
-                            term.write(bytes);
+                            window.mainTerminal.write(bytes);
                         }} else {{
-                            console.log('⚠️ Terminal not found for {}');
+                            console.log('⚠️ Terminal not attached to app {} (current: ' + window.currentAppUuid + ')');
                         }}
-                    "#, uuid, data.len(), uuid, uuid, encoded, uuid);
+                    "#, uuid, data.len(), uuid, encoded, uuid);
                     
                     let _ = eval(&write_script);
                 }
