@@ -1,5 +1,5 @@
-use crate::types::ServerMessage;
-use crate::contexts::{AppAction, TerminalAction, RunGroupAction};
+use crate::types::{ServerMessage, ClientMessage};
+use crate::contexts::{AppAction, TerminalAction, RunGroupAction, ws_context::WebSocketAction};
 use wasm_bindgen::prelude::*;
 use base64::Engine;
 
@@ -15,6 +15,7 @@ pub fn handle_server_message(
     app_dispatch: &impl Fn(AppAction),
     terminal_dispatch: &impl Fn(TerminalAction),
     rungroup_dispatch: &impl Fn(RunGroupAction),
+    ws_dispatch: &impl Fn(crate::contexts::ws_context::WebSocketAction),
     attached_ttys: &std::collections::HashSet<uuid::Uuid>,
     pending_download: &Option<(uuid::Uuid, String)>,
 ) {
@@ -31,6 +32,7 @@ pub fn handle_server_message(
             }));
             // Request fresh app list to ensure we have latest state
             // This is a temporary workaround - ideally server would send full AppInfo
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
         }
         ServerMessage::AppStopped { uuid, reason } => {
             gloo::console::log!("App stopped:", uuid.to_string());
@@ -45,6 +47,7 @@ pub fn handle_server_message(
             };
             app_dispatch(AppAction::UpdateAppStatus(uuid, status));
             // Request fresh app list to ensure we have latest state
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
         }
         ServerMessage::StdioOutput { uuid, data, .. } => {
             gloo::console::log!(format!("📤 StdioOutput for {} ({} bytes)", uuid, data.len()));

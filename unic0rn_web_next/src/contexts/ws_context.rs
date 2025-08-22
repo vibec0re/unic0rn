@@ -181,6 +181,7 @@ fn connect_websocket(
                         &|action| app_ctx.dispatch(action),
                         &|action| terminal_ctx.dispatch(action),
                         &|action| rungroup_ctx.dispatch(action),
+                        &|action| state_clone.dispatch(action),
                         &terminal_ctx.attached_ttys,
                         &app_ctx.pending_download,
                     );
