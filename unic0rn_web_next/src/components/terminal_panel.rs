@@ -248,13 +248,12 @@ impl Component for TerminalPanel {
                     let canvas_id = format!("int10h-canvas-{}", app.metadata.uuid);
                     let container_id = format!("int10h-container-{}", app.metadata.uuid);
                     html! {
-                        <div id={container_id} class="canvas-overlay-container" style="display: none; position: absolute; right: 80px; top: 60px; z-index: 1000;">
+                        <div id={container_id} class="canvas-overlay-container" style="display: none;">
                             <canvas
                                 id={canvas_id}
                                 class="int10h-canvas"
                                 width="640"
                                 height="480"
-                                style="image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid var(--cyber-cyan); box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);"
                             />
                         </div>
                     }

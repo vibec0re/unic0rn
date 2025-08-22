@@ -436,7 +436,7 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
         }
         CanvasCommand::ShowCanvas => {
             if let Some(container) = document.get_element_by_id(&container_id) {
-                let _ = container.set_attribute("style", "display: block; position: absolute; right: 20px; top: 20px; z-index: 1000;");
+                let _ = container.set_attribute("style", "display: block;");
             }
         }
         CanvasCommand::HideCanvas => {
