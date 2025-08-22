@@ -27,18 +27,20 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
     let current_dir = use_state(|| "/".to_string());
     let uuid = props.app_uuid;
     
-    // Request files when directory changes
+    // Request files when directory changes OR on component mount
     {
         let ws_ctx = ws_ctx.clone();
         let current_dir = current_dir.clone();
         let uuid = uuid.clone();
         use_effect_with(current_dir.clone(), move |dir| {
+            gloo::console::log!(format!("📂 Requesting files for path: {}", &**dir));
             ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                 ClientMessage::ListFiles { 
                     uuid, 
                     path: (**dir).clone() 
                 }
             ));
+            || {}
         });
     }
     
@@ -117,8 +119,10 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                             let reader = FileReader::new().unwrap();
                                             let ws_ctx = ws_ctx.clone();
                                             let current_dir_str = current_dir.to_string();
+                                            let filepath_clone = filepath.clone();
                                             
                                             let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
+                                                let filepath = filepath_clone.clone();
                                                 let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
                                                 if let Ok(result) = reader.result() {
                                                     if let Ok(array_buffer) = result.dyn_into::<js_sys::ArrayBuffer>() {
