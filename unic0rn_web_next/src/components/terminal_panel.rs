@@ -212,6 +212,15 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                             }});
                             
                             term.open(termDiv);
+                            
+                            // CRITICAL: Focus terminal and make clickable!
+                            term.focus();
+                            termDiv.onclick = () => {{ 
+                                console.log('🎯 Terminal clicked, focusing...');
+                                term.focus(); 
+                            }};
+                            termDiv.style.cursor = 'text';
+                            
                             window.terminals['{}'] = term;
                             console.log('✅ Terminal created and opened for {}');
                             }}
@@ -295,7 +304,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                             window.terminals['{}'].dispose();
                                         }}
                                         
-                                        // Create fresh terminal instance
+                                        // Create fresh terminal instance - MAKE SURE IT'S WRITABLE!
                                         const term = new Terminal({{
                                             theme: {{
                                                 background: '#0A0A0A',
@@ -310,9 +319,19 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                             cols: 120,
                                             rows: 30,
                                             convertEol: true,
+                                            disableStdin: false,  // CRITICAL: Enable input!
+                                            cursorStyle: 'block'
                                         }});
                                         
                                         term.open(termElement);
+                                        
+                                        // CRITICAL: Focus terminal and make clickable!
+                                        term.focus();
+                                        termElement.onclick = () => {{ 
+                                            console.log('🎯 TTY Terminal clicked, focusing...');
+                                            term.focus(); 
+                                        }};
+                                        termElement.style.cursor = 'text';
                                         
                                         // Fit addon if available
                                         if (window.FitAddon) {{
@@ -334,9 +353,12 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         
                                         // Handle input - send ALL input including arrow keys to server
                                         term.onData((data) => {{
+                                            console.log('🎹 TTY onData fired! Data:', data, 'Length:', data.length);
                                             // Store data globally for Rust to read
                                             window.ttyInput = data;
                                             window.ttyInputUuid = '{}';
+                                            window.rustTtyHandler = true; // Set flag for Rust
+                                            console.log('📡 Dispatching ttyinput event for UUID: {}');
                                             window.dispatchEvent(new CustomEvent('ttyinput'));
                                         }});
                                         
@@ -369,7 +391,7 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         
                                         console.log('✅ Terminal initialized for {}');
                                     }}
-                                "#, uuid_for_init, terminal_id, terminal_id, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
+                                "#, uuid_for_init, terminal_id, terminal_id, terminal_id, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init, uuid_for_init);
                                 
                                 let _ = eval(&init_script);
                                 gloo::console::log!("Terminal initialized for", uuid_for_init.to_string());
@@ -425,10 +447,12 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                     if let Some(window) = web_sys::window() {
                                         if let Ok(flag) = js_sys::Reflect::get(&window, &"rustTtyHandler".into()) {
                                             if flag.as_bool().unwrap_or(false) {
+                                                gloo::console::log!("🚀 Rust detected TTY input flag!");
                                                 let _ = js_sys::Reflect::set(&window, &"rustTtyHandler".into(), &false.into());
                                                 
                                                 if let Ok(input) = js_sys::Reflect::get(&window, &"ttyInput".into()) {
                                                     if let Some(input_str) = input.as_string() {
+                                                        gloo::console::log!(format!("📤 Sending TTY input to server: {:?}", input_str));
                                                         let input_bytes = input_str.as_bytes().to_vec();
                                                         ws_for_poll.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                             crate::types::ClientMessage::TTYInput { 
@@ -436,7 +460,11 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                                                 data: input_bytes 
                                                             }
                                                         ));
+                                                    } else {
+                                                        gloo::console::log!("⚠️ TTY input was not a string!");
                                                     }
+                                                } else {
+                                                    gloo::console::log!("⚠️ Could not get ttyInput from window!");
                                                 }
                                             }
                                         }
@@ -493,12 +521,13 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                     
                     // Each app gets its own terminal container that persists
                     html! {
-                        <div class="terminal-container">
+                        <div class="terminal-container" tabindex="0">
                             <div 
                                 ref={terminal_ref}
                                 id={format!("xterm-container-{}", uuid)}
                                 class="xterm"
-                                style="height: 100%; width: 100%;"
+                                style="height: 100%; width: 100%; outline: none;"
+                                tabindex="0"
                             >
                                 // Terminal will be created inside this container
                             </div>
