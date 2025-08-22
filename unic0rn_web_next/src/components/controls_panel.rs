@@ -38,6 +38,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
     let ws_ctx = use_websocket();
     let app_ctx = use_app_context();
     let rungroup_ctx = use_rungroup_context();
+    let current_dir = use_state(|| "/".to_string());
     
     html! {
         <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
@@ -229,6 +230,10 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                         
                         // Files section
                         <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
+                            // Path header
+                            <div style="padding: 0.25rem 0.5rem; background: var(--void-black); border-bottom: 1px solid var(--grid-lines); font-size: 0.7rem; color: var(--cyber-pink); font-family: monospace;">
+                                {format!("[{}]", &*current_dir)}
+                            </div>
                             <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
                                 <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
                                 <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
@@ -288,71 +293,130 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     } else {
                                         html! {
                                             <div style="padding: 0 0.5rem;">
+                                                // Add parent directory navigation if not at root
+                                                {if &*current_dir != "/" {
+                                                    let current_dir_clone = current_dir.clone();
+                                                    html! {
+                                                        <div 
+                                                            style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black); cursor: pointer;"
+                                                            onclick={Callback::from(move |_| {
+                                                                let parent = std::path::Path::new(&*current_dir_clone)
+                                                                    .parent()
+                                                                    .map(|p| p.to_string_lossy().to_string())
+                                                                    .unwrap_or_else(|| "/".to_string());
+                                                                current_dir_clone.set(parent);
+                                                                // TODO: Request files for parent directory
+                                                            })}
+                                                        >
+                                                            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
+                                                                <span style="color: var(--cyber-cyan); flex: 1;">
+                                                                    {"📁 .."}
+                                                                </span>
+                                                                <span style="color: var(--text-muted); margin-right: 0.5rem;">
+                                                                    {"-"}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                } else {
+                                                    html! {}
+                                                }}
+                                                
                                                 {for files.iter().map(|file| {
-                                                    let size = format_file_size(file.size);
+                                                    let size = if file.is_dir { 
+                                                        "-".to_string() 
+                                                    } else { 
+                                                        format_file_size(file.size) 
+                                                    };
                                                     let filename = file.name.clone();
+                                                    let filepath = file.path.clone();
                                                     let filename_show = filename.clone();
                                                     let filename_dl = filename.clone();
                                                     let filename_del = filename.clone();
                                                     let ws_ctx_show = ws_ctx.clone();
                                                     let ws_ctx_dl = ws_ctx.clone();
                                                     let ws_ctx_del = ws_ctx.clone();
+                                                    let is_dir = file.is_dir;
+                                                    let current_dir_clone = current_dir.clone();
                                                     
                                                     html! {
                                                         <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
-                                                            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
-                                                                <span style="color: var(--text-primary); flex: 1;">
-                                                                    {"📄 "}{&file.name}
+                                                            <div 
+                                                                style={format!(
+                                                                    "display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; {}",
+                                                                    if is_dir { "cursor: pointer;" } else { "" }
+                                                                )}
+                                                                onclick={if is_dir {
+                                                                    let new_path = filepath.clone();
+                                                                    Callback::from(move |_| {
+                                                                        current_dir_clone.set(new_path.clone());
+                                                                        // TODO: Request files for new directory
+                                                                    })
+                                                                } else {
+                                                                    Callback::from(|_| {})
+                                                                }}
+                                                            >
+                                                                <span style={format!(
+                                                                    "color: {}; flex: 1;",
+                                                                    if is_dir { "var(--cyber-cyan)" } else { "var(--text-primary)" }
+                                                                )}>
+                                                                    {if is_dir { "📁 " } else { "📄 " }}{&file.name}
                                                                 </span>
                                                                 <span style="color: var(--text-muted); margin-right: 0.5rem;">
                                                                     {size}
                                                                 </span>
                                                             </div>
-                                                            <div style="display: flex; gap: 0.25rem; margin-top: 0.25rem;">
-                                                                <button
-                                                                    onclick={Callback::from(move |_| {
-                                                                        // Request file for viewing
-                                                                        ws_ctx_show.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                                                                            ClientMessage::DownloadFile { uuid, filename: filename_show.clone() }
-                                                                        ));
-                                                                    })}
-                                                                    style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--matrix-green); cursor: pointer;"
-                                                                    class="hover:border-green-500 hover:text-green-400"
-                                                                >
-                                                                    {"SHOW"}
-                                                                </button>
-                                                                <button
-                                                                    onclick={{
-                                                                        let app_ctx_dl = app_ctx.clone();
-                                                                        let ws_ctx_for_dl = ws_ctx_dl.clone();
-                                                                        let filename_for_dl = filename_dl.clone();
-                                                                        Callback::from(move |_| {
-                                                                            // Mark as pending download so we know to download, not view
-                                                                            app_ctx_dl.dispatch(crate::contexts::AppAction::SetPendingDownload(uuid, filename_for_dl.clone()));
-                                                                            ws_ctx_for_dl.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                                                                                ClientMessage::DownloadFile { uuid, filename: filename_for_dl.clone() }
-                                                                            ));
-                                                                        })
-                                                                    }}
-                                                                    style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--cyber-cyan); cursor: pointer;"
-                                                                    class="hover:border-cyan-500 hover:text-cyan-400"
-                                                                >
-                                                                    {"SAVE"}
-                                                                </button>
-                                                                <button
-                                                                    onclick={Callback::from(move |_| {
-                                                                        if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 F1L3 {}?", &filename_del)).unwrap_or(false) {
-                                                                            ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                                                                                ClientMessage::DeleteFile { uuid, filename: filename_del.clone() }
-                                                                            ));
-                                                                        }
-                                                                    })}
-                                                                    style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer;"
-                                                                    class="hover:border-red-500 hover:text-red-400"
-                                                                >
-                                                                    {"D3L"}
-                                                                </button>
-                                                            </div>
+                                                            {if !is_dir {
+                                                                html! {
+                                                                    <div style="display: flex; gap: 0.25rem; margin-top: 0.25rem;">
+                                                                        <button
+                                                                            onclick={Callback::from(move |_| {
+                                                                                // Request file for viewing
+                                                                                ws_ctx_show.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                                                    ClientMessage::DownloadFile { uuid, filename: filename_show.clone() }
+                                                                                ));
+                                                                            })}
+                                                                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--matrix-green); cursor: pointer;"
+                                                                            class="hover:border-green-500 hover:text-green-400"
+                                                                        >
+                                                                            {"SHOW"}
+                                                                        </button>
+                                                                        <button
+                                                                            onclick={{
+                                                                                let app_ctx_dl = app_ctx.clone();
+                                                                                let ws_ctx_for_dl = ws_ctx_dl.clone();
+                                                                                let filename_for_dl = filename_dl.clone();
+                                                                                Callback::from(move |_| {
+                                                                                    // Mark as pending download so we know to download, not view
+                                                                                    app_ctx_dl.dispatch(crate::contexts::AppAction::SetPendingDownload(uuid, filename_for_dl.clone()));
+                                                                                    ws_ctx_for_dl.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                                                        ClientMessage::DownloadFile { uuid, filename: filename_for_dl.clone() }
+                                                                                    ));
+                                                                                })
+                                                                            }}
+                                                                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--cyber-cyan); cursor: pointer;"
+                                                                            class="hover:border-cyan-500 hover:text-cyan-400"
+                                                                        >
+                                                                            {"SAVE"}
+                                                                        </button>
+                                                                        <button
+                                                                            onclick={Callback::from(move |_| {
+                                                                                if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 F1L3 {}?", &filename_del)).unwrap_or(false) {
+                                                                                    ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                                                        ClientMessage::DeleteFile { uuid, filename: filename_del.clone() }
+                                                                                    ));
+                                                                                }
+                                                                            })}
+                                                                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer;"
+                                                                            class="hover:border-red-500 hover:text-red-400"
+                                                                        >
+                                                                            {"D3L"}
+                                                                        </button>
+                                                                    </div>
+                                                                }
+                                                            } else {
+                                                                html! {}
+                                                            }}
                                                         </div>
                                                     }
                                                 })}

@@ -182,6 +182,8 @@ pub struct FileInfo {
     pub name: String,
     pub size: u64,
     pub modified: DateTime<Utc>,
+    pub is_dir: bool,
+    pub path: String,  // Full path including directories
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
