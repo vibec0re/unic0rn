@@ -248,7 +248,7 @@ impl Component for TerminalPanel {
                     let canvas_id = format!("int10h-canvas-{}", app.metadata.uuid);
                     let container_id = format!("int10h-container-{}", app.metadata.uuid);
                     html! {
-                        <div id={container_id} class="canvas-overlay-container" style="display: none; position: absolute; right: 20px; top: 20px; z-index: 1000;">
+                        <div id={container_id} class="canvas-overlay-container" style="display: none; position: absolute; right: 80px; top: 60px; z-index: 1000;">
                             <canvas
                                 id={canvas_id}
                                 class="int10h-canvas"
