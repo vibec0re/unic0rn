@@ -46,23 +46,7 @@ body {
     background-attachment: fixed;
 }
 
-/* MOVING GRID OVERLAY */
-body::before {
-    content: "";
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-image: 
-        linear-gradient(rgba(0, 255, 255, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 0, 255, 0.05) 1px, transparent 1px);
-    background-size: 50px 50px;
-    pointer-events: none;
-    z-index: 1;
-    animation: grid-move 120s linear infinite;
-    opacity: 0.5;
-}
+/* GRID REMOVED FROM BODY - NOW ONLY ON TERMINAL */
 
 /* SPECTRUM SHIFT OVERLAY */
 body::after {
@@ -226,27 +210,7 @@ h1, h2, h3,
     background: linear-gradient(135deg, rgba(0, 255, 255, 0.05), rgba(255, 0, 127, 0.05)) !important;
 }
 
-/* =============== SCANLINE EFFECT =============== */
-@keyframes scanline {
-    0% { transform: translateY(-100%); }
-    100% { transform: translateY(100vh); }
-}
-
-.scanline::before {
-    content: "";
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 3px;
-    background: linear-gradient(to bottom, 
-        transparent, 
-        rgba(0, 255, 255, 0.8), 
-        transparent);
-    animation: scanline 8s linear infinite;
-    pointer-events: none;
-    z-index: 9999;
-}
+/* SCANLINE REMOVED - NO MOVING LINES */
 
 /* =============== CHROMATIC ABERRATION =============== */
 @keyframes chromatic {
@@ -323,6 +287,25 @@ h1, h2, h3,
     box-shadow: 
         0 0 20px rgba(0, 255, 65, 0.3),
         inset 0 0 20px rgba(0, 255, 65, 0.05);
+    position: relative;
+}
+
+/* GRID ONLY BEHIND TERMINAL */
+.terminal-container::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+        linear-gradient(rgba(0, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 0, 255, 0.05) 1px, transparent 1px);
+    background-size: 25px 25px;
+    pointer-events: none;
+    z-index: 0;
+    animation: grid-move 120s linear infinite;
+    opacity: 0.7;
 }
 
 .xterm .xterm-screen {

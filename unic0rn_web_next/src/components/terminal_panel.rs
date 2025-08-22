@@ -535,8 +535,12 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                     }
                 } else {
                     gloo::console::log!(format!("📋 Standard output mode for app {} (TTY not attached)", uuid));
-                    // Standard output mode
+                    // Standard output mode - but hide waiting message if app is running
                     let outputs = app_ctx.terminal_outputs.get(&uuid);
+                    
+                    // Check if app is running - if so, TTY should be attaching soon
+                    let is_running = matches!(app.status, crate::types::AppStatus::Running { .. });
+                    
                     html! {
                         <div 
                             ref={terminal_ref}
@@ -549,7 +553,15 @@ pub fn terminal_panel(props: &TerminalPanelProps) -> Html {
                                         {outputs.join("")}
                                     </pre>
                                 }
+                            } else if is_running {
+                                // If running, TTY is being attached, show terminal loading
+                                html! {
+                                    <div style="color: var(--matrix-green); text-align: center; padding: 2rem;">
+                                        {"[INITIALIZING TERMINAL...]"}
+                                    </div>
+                                }
                             } else {
+                                // Only show waiting for output for stopped apps
                                 html! {
                                     <div style="color: var(--text-muted); text-align: center; padding: 2rem;">
                                         {"[WAITING FOR OUTPUT...]"}
