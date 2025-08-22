@@ -67,21 +67,29 @@ pub fn app_list() -> Html {
     // Get the active group - use selected_group from context as truth
     let active_group = rungroup_ctx.selected_group.clone();
     
-    let filtered_apps: Vec<_> = app_ctx.apps.iter()
-        .filter(|app| {
-            if let Some(group) = &active_group {
-                &app.metadata.run_group == group
-            } else {
-                true // Show all if no group selected
-            }
-        })
-        .cloned()
-        .collect();
+    // Show ALL apps, but track which are in the active group
+    let all_apps = app_ctx.apps.clone();
     
-    // Count running apps in current view
-    let running_count = filtered_apps.iter()
-        .filter(|a| matches!(a.status, AppStatus::Running{..}))
+    // Count running apps in active group (or all if no group selected)
+    let running_count = all_apps.iter()
+        .filter(|a| {
+            let in_group = if let Some(group) = &active_group {
+                &a.metadata.run_group == group
+            } else {
+                true
+            };
+            in_group && matches!(a.status, AppStatus::Running{..})
+        })
         .count();
+    
+    // Count total apps in active group
+    let group_app_count = if let Some(group) = &active_group {
+        all_apps.iter()
+            .filter(|a| &a.metadata.run_group == group)
+            .count()
+    } else {
+        all_apps.len()
+    };
     
     html! {
         <div class="cyber-panel" style="width: 300px; display: flex; flex-direction: column; border-right: 1px solid var(--grid-lines);">
@@ -128,10 +136,17 @@ pub fn app_list() -> Html {
             </div>
             
             <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
-                {for filtered_apps.iter().map(|app| {
+                {for all_apps.iter().map(|app| {
                     let uuid = app.metadata.uuid;
                     let is_selected = app_ctx.selected_app == Some(uuid);
                     let _is_running = matches!(app.status, AppStatus::Running{..});
+                    
+                    // Check if this app is in the active group
+                    let in_active_group = if let Some(group) = &active_group {
+                        &app.metadata.run_group == group
+                    } else {
+                        true // If no group selected, all apps are "active"
+                    };
                     
                     let status_color = match &app.status {
                         AppStatus::Running { .. } => "var(--matrix-green)",
@@ -150,7 +165,11 @@ pub fn app_list() -> Html {
                     
                     html! {
                         <div
-                            style="padding: 0.5rem; border: 1px solid var(--grid-lines); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s;"
+                            style={format!(
+                                "padding: 0.5rem; border: 1px solid {}; margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; opacity: {};",
+                                if in_active_group { "var(--grid-lines)" } else { "rgba(255, 255, 255, 0.05)" },
+                                if in_active_group { "1" } else { "0.4" }
+                            )}
                             class="hover:border-cyan-500"
                             onclick={on_select_app.reform(move |_| uuid)}
                         >
@@ -161,6 +180,8 @@ pub fn app_list() -> Html {
                                         "font-weight: 600; {}",
                                         if is_selected {
                                             "color: var(--cyber-cyan); text-shadow: 0 0 8px var(--cyber-cyan);"
+                                        } else if !in_active_group {
+                                            "color: var(--text-muted);"
                                         } else {
                                             ""
                                         }
@@ -213,15 +234,15 @@ pub fn app_list() -> Html {
                 {if let Some(group) = &rungroup_ctx.selected_group {
                     if let Some(group_info) = rungroup_ctx.groups.iter().find(|g| &g.name == group) {
                         if let Some(max) = group_info.max_parallel {
-                            format!("[RUNNING {}/{}, MAX: {}]", running_count, filtered_apps.len(), max)
+                            format!("[{}: {}/{} RUNNING, MAX: {}]", group, running_count, group_app_count, max)
                         } else {
-                            format!("[RUNNING {}/{}]", running_count, filtered_apps.len())
+                            format!("[{}: {}/{} RUNNING]", group, running_count, group_app_count)
                         }
                     } else {
-                        format!("[RUNNING {}/{}]", running_count, filtered_apps.len())
+                        format!("[{}: {}/{} RUNNING]", group, running_count, group_app_count)
                     }
                 } else {
-                    format!("[RUNNING {}/{}]", running_count, filtered_apps.len())
+                    format!("[ALL: {}/{} RUNNING]", running_count, all_apps.len())
                 }}
             </div>
             
