@@ -80,26 +80,26 @@ pub fn dashboard(props: &DashboardProps) -> Html {
     
     html! {
         <div class="d-flex flex-column vh-100 bg-dark text-light overflow-hidden">
-            // Top Bar - Bootstrap Navbar
-            <nav class="navbar navbar-dark bg-black border-bottom border-secondary py-1">
-                <div class="container-fluid">
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="navbar-brand mb-0 h1 text-info fw-bold">
-                            {"UNIC0RN_v4.2.0"}
+            // Top Bar - V1B3C0R3 Header
+            <nav style="background: linear-gradient(90deg, rgba(255, 0, 127, 0.15), rgba(157, 0, 255, 0.12), rgba(0, 255, 255, 0.08)); border-bottom: 1px solid rgba(255, 0, 127, 0.3); padding: 0.5rem 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <span style="font-size: 1.25rem; font-weight: 800; color: var(--cyber-pink); text-shadow: 0 0 5px var(--cyber-pink), 0 0 10px rgba(255, 0, 127, 0.5), 0 0 15px rgba(255, 0, 127, 0.3); letter-spacing: 0.1em;">
+                            {"⟪ UN1C0RN_v4.2.0 ⟫"}
                         </span>
-                        <span class="badge bg-success">
-                            {"▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓"}
+                        <span style="color: var(--matrix-green); text-shadow: 0 0 3px var(--matrix-green); font-size: 0.75rem;">
+                            {"█████████████████"}
                         </span>
                     </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="text-success small">
-                            {"[SYSTEM::ONLINE]"}
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <span style="color: var(--matrix-green); font-size: 0.8rem; text-shadow: 0 0 2px var(--matrix-green);">
+                            {"⟦SYSTEM::ONLINE⟧"}
                         </span>
-                        <span class="small">
+                        <span style="font-size: 0.8rem;">
                             {if ws_ctx.connected { 
-                                html! { <span class="text-info">{"[⚡CONNECTED]"}</span> }
+                                html! { <span style="color: var(--cyber-cyan); text-shadow: 0 0 3px var(--cyber-cyan);">{"⚡CONNECTED"}</span> }
                             } else { 
-                                html! { <span class="text-warning">{"[⚠ DISCONNECTED]"}</span> }
+                                html! { <span style="color: var(--warning-amber); text-shadow: 0 0 3px var(--warning-amber);">{"⚠ OFFLINE"}</span> }
                             }}
                         </span>
                     </div>
