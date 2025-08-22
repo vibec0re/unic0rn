@@ -167,6 +167,126 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
         })
     };
     
+    let on_file_select = {
+        let is_uploading = is_uploading.clone();
+        let ws_ctx = ws_ctx.clone();
+        let app_ctx = app_ctx.clone();
+        let rungroup_ctx = rungroup_ctx.clone();
+        let on_close = props.on_close.clone();
+        let updating_app = props.updating_app;
+        
+        Callback::from(move |e: Event| {
+            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+            if let Some(files) = input.files() {
+                if let Some(file) = files.get(0) {
+                    let file_name = file.name();
+                    
+                    // Validate file type  
+                    if !file_name.ends_with(".wasm") && !file_name.ends_with(".py") {
+                        app_ctx.dispatch(crate::contexts::AppAction::SetError(
+                            format!("Unsupported file type: {}. Please upload .wasm or .py files.", file_name)
+                        ));
+                        return;
+                    }
+                    
+                    is_uploading.set(true);
+                    let reader = FileReader::new().unwrap();
+                    
+                    let ws_ctx = ws_ctx.clone();
+                    let on_close = on_close.clone();
+                    let is_uploading = is_uploading.clone();
+                    let app_ctx = app_ctx.clone();
+                    let rungroup_ctx = rungroup_ctx.clone();
+                    let file_name = file_name.clone();
+                    
+                    let onload = Closure::wrap(Box::new(move |e: web_sys::Event| {
+                        let reader = e.target().unwrap().dyn_into::<FileReader>().unwrap();
+                        if let Ok(result) = reader.result() {
+                            if let Ok(array_buffer) = result.dyn_into::<js_sys::ArrayBuffer>() {
+                                let array = js_sys::Uint8Array::new(&array_buffer);
+                                let bytes = array.to_vec();
+                                
+                                // Send upload message based on file type (same as drag-drop)
+                                if let Some(uuid) = updating_app {
+                                    ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                        ClientMessage::UpdateApp { uuid, wasm: bytes }
+                                    ));
+                                } else if file_name.ends_with(".py") {
+                                    // Get current active RunGroup
+                                    let active_group = if let Some(selected) = &rungroup_ctx.selected_group {
+                                        Some(selected.clone())
+                                    } else if let Some(app_uuid) = app_ctx.selected_app {
+                                        app_ctx.apps.iter()
+                                            .find(|a| a.metadata.uuid == app_uuid)
+                                            .map(|a| a.metadata.run_group.clone())
+                                    } else {
+                                        None
+                                    };
+                                    
+                                    ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                        ClientMessage::AddPythonApp { 
+                                            script_name: file_name.clone(),
+                                            script_content: bytes,
+                                            run_group: active_group
+                                        }
+                                    ));
+                                } else {
+                                    // For WASM, need full metadata
+                                    let meta = crate::types::AppMetadata {
+                                        uuid: uuid::Uuid::new_v4(),
+                                        about: crate::types::AppAbout {
+                                            name: file_name.replace(".wasm", ""),
+                                            version: "1.0.0".to_string(),
+                                            author: "User".to_string(),
+                                            description: "Uploaded WASM app".to_string(),
+                                            contact: String::new(),
+                                        },
+                                        created_at: chrono::Utc::now(),
+                                        updated_at: chrono::Utc::now(),
+                                        runtime: crate::types::RuntimeConfig {
+                                            memory_limit: "100MB".to_string(),
+                                            timeout_seconds: 300,
+                                            capabilities: vec![],
+                                            auto_restart: false,
+                                        },
+                                        runtime_type: crate::types::RuntimeType::WasmComponent,
+                                        script_name: None,
+                                        run_group: {
+                                            if let Some(selected) = &rungroup_ctx.selected_group {
+                                                selected.clone()
+                                            } else if let Some(app_uuid) = app_ctx.selected_app {
+                                                app_ctx.apps.iter()
+                                                    .find(|a| a.metadata.uuid == app_uuid)
+                                                    .map(|a| a.metadata.run_group.clone())
+                                                    .unwrap_or_else(|| "~SYS".to_string())
+                                            } else {
+                                                "~SYS".to_string()
+                                            }
+                                        },
+                                    };
+                                    
+                                    ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                        ClientMessage::AddApp { 
+                                            meta,
+                                            wasm: bytes
+                                        }
+                                    ));
+                                }
+                                
+                                is_uploading.set(false);
+                                on_close.emit(());
+                            }
+                        }
+                    }) as Box<dyn FnMut(_)>);
+                    
+                    reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+                    onload.forget();
+                    reader.read_as_array_buffer(&file).unwrap();
+                }
+            }
+        })
+    };
+    
     html! {
         <div 
             class="modal-overlay"
@@ -245,16 +365,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                             type="file" 
                             accept=".wasm,.py"
                             style="display: none;"
-                            onchange={Callback::from(move |e: Event| {
-                                let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                                if let Some(files) = input.files() {
-                                    if let Some(file) = files.get(0) {
-                                        // Trigger drop handler with the file
-                                        // This is a bit hacky but works
-                                        gloo::console::log!("File selected:", file.name());
-                                    }
-                                }
-                            })}
+                            onchange={on_file_select}
                         />
                     </label>
                 </div>

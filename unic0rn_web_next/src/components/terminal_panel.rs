@@ -43,6 +43,8 @@ pub struct TerminalPanel {
     app_ctx: Option<AppContext>,
     terminal_ctx: Option<TerminalContext>,
     tty_input_interval: Option<gloo::timers::callback::Interval>,
+    canvas_visible: bool,
+    canvas_ref: NodeRef,
 }
 
 impl Component for TerminalPanel {
@@ -62,6 +64,8 @@ impl Component for TerminalPanel {
             app_ctx: None,
             terminal_ctx: None,
             tty_input_interval: None,
+            canvas_visible: false,
+            canvas_ref: NodeRef::default(),
         }
     }
 
@@ -191,7 +195,7 @@ impl Component for TerminalPanel {
         let on_clear = ctx.link().callback(|_| Msg::ClearTerminal);
         
         html! {
-            <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column;">
+            <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column; position: relative;">
                 <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: rgba(26, 22, 28, 0.98); display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
                     <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4); text-transform: uppercase;">
                         {if let Some(app) = &self.current_app {
@@ -226,6 +230,17 @@ impl Component for TerminalPanel {
                     >
                     </div>
                     </div>
+                </div>
+                
+                // INT10H Canvas Overlay - create container with canvas
+                <div id="int10h-container" class="canvas-overlay-container" style="display: none; position: absolute; right: 20px; top: 20px; z-index: 1000;">
+                    <canvas
+                        id="int10h-canvas"
+                        class="int10h-canvas"
+                        width="640"
+                        height="480"
+                        style="image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid var(--cyber-cyan); box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);"
+                    />
                 </div>
             </div>
         }
@@ -310,8 +325,99 @@ impl Component for TerminalPanel {
 }
 
 impl TerminalPanel {
+    fn test_canvas_render(&self) {
+        gloo::console::log!("🎨 TEST: Drawing test pattern to canvas...");
+        
+        let test_script = r#"
+            (function() {
+                // Find the INT10H canvas
+                const canvas = document.getElementById('int10h-canvas');
+                const container = document.getElementById('int10h-container');
+                
+                if (!canvas) {
+                    console.error('❌ TEST: Canvas element not found!');
+                    return;
+                }
+                
+                if (!container) {
+                    console.error('❌ TEST: Container element not found!');
+                    return;
+                }
+            
+            console.log('✅ TEST: Found canvas and container!');
+            
+            // Make container visible
+            container.style.display = 'block';
+            container.style.position = 'absolute';
+            container.style.right = '20px';
+            container.style.top = '20px';
+            container.style.zIndex = '1000';
+            console.log('👁️ TEST: Made container visible');
+            
+            // Get 2D context
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                console.error('❌ TEST: Could not get 2D context!');
+                return;
+            }
+            
+            console.log('✅ TEST: Got 2D context');
+            
+            // Clear to black
+            ctx.fillStyle = '#0A0A0A';
+            ctx.fillRect(0, 0, 640, 480);
+            console.log('🧹 TEST: Cleared canvas to black');
+            
+            // Draw a colorful test pattern
+            // Red square
+            ctx.fillStyle = '#FF0000';
+            ctx.fillRect(50, 50, 100, 100);
+            
+            // Green square
+            ctx.fillStyle = '#00FF00';
+            ctx.fillRect(200, 50, 100, 100);
+            
+            // Blue square
+            ctx.fillStyle = '#0000FF';
+            ctx.fillRect(350, 50, 100, 100);
+            
+            // Cyan gradient bar
+            for (let i = 0; i < 256; i++) {
+                const brightness = Math.floor(i);
+                ctx.fillStyle = `rgb(0, ${brightness}, ${brightness})`;
+                ctx.fillRect(50 + i * 2, 200, 2, 50);
+            }
+            
+            // Pink text
+            ctx.fillStyle = '#FF00FF';
+            ctx.font = '30px monospace';
+            ctx.fillText('INT10H CANVAS TEST', 150, 350);
+            
+            // Draw some random pixels
+            for (let i = 0; i < 100; i++) {
+                const x = Math.floor(Math.random() * 640);
+                const y = Math.floor(Math.random() * 480);
+                const r = Math.floor(Math.random() * 256);
+                const g = Math.floor(Math.random() * 256);
+                const b = Math.floor(Math.random() * 256);
+                ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+                ctx.fillRect(x, y, 3, 3);
+            }
+            
+            console.log('🎨 TEST: Drew test pattern successfully!');
+            console.log('📏 TEST: Canvas dimensions:', canvas.width, 'x', canvas.height);
+            console.log('📍 TEST: Container position:', container.style.right, container.style.top);
+            })();
+        "#;
+        
+        let _ = eval(&test_script);
+    }
+    
     fn initialize_terminal(&self) {
         gloo::console::log!("🚀 Initializing main terminal");
+        
+        // TEST CANVAS - Draw a test pattern to verify canvas works
+        self.test_canvas_render();
         
         let init_script = r#"
             console.log('🚀 Initializing main terminal...');

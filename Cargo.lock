@@ -3090,6 +3090,7 @@ dependencies = [
  "gloo-console 0.3.0",
  "js-sys",
  "log",
+ "once_cell",
  "serde",
  "serde_cbor",
  "serde_json",

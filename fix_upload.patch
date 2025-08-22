@@ -1,0 +1,35 @@
+--- upload_modal.rs.broken
++++ upload_modal.rs
+@@ around line 45
+-    let process_file = {
+-        // ... lots of code ...
+-    };
+-    
+-    let on_file_select = {
+-        let process_file = process_file.clone();
+-        Callback::from(move |e: Event| {
+-            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+-            if let Some(files) = input.files() {
+-                if let Some(file) = files.get(0) {
+-                    process_file(file);
+-                }
+-            }
+-        })
+-    };
++    let on_file_select = {
++        let is_uploading = is_uploading.clone();
++        let ws_ctx = ws_ctx.clone();
++        let app_ctx = app_ctx.clone();
++        let rungroup_ctx = rungroup_ctx.clone();
++        let on_close = props.on_close.clone();
++        let updating_app = props.updating_app;
++        
++        Callback::from(move |e: Event| {
++            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
++            if let Some(files) = input.files() {
++                if let Some(file) = files.get(0) {
++                    // Process file here (same as drop handler)
++                }
++            }
++        })
++    };

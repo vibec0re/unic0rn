@@ -2,13 +2,31 @@ use crate::types::{ServerMessage, ClientMessage};
 use crate::contexts::{AppAction, TerminalAction, RunGroupAction, ws_context::WebSocketAction};
 use wasm_bindgen::prelude::*;
 use base64::Engine;
+use uuid::Uuid;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use once_cell::sync::Lazy;
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
+use wasm_bindgen::JsCast;
 
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = window)]
     fn eval(s: &str) -> JsValue;
 }
-use wasm_bindgen::JsCast;
+
+// Track INT10H graphics mode state per app
+static INT10H_MODE: Lazy<Mutex<HashMap<Uuid, bool>>> = Lazy::new(|| {
+    Mutex::new(HashMap::new())
+});
+
+fn is_in_int10h_mode(uuid: &Uuid) -> bool {
+    INT10H_MODE.lock().unwrap().get(uuid).copied().unwrap_or(false)
+}
+
+fn set_int10h_mode(uuid: Uuid, enabled: bool) {
+    INT10H_MODE.lock().unwrap().insert(uuid, enabled);
+}
 
 pub fn handle_server_message(
     msg: ServerMessage,
@@ -54,21 +72,30 @@ pub fn handle_server_message(
             // IGNORE StdioOutput when TTY is attached - TTY handles all output
             if !attached_ttys.contains(&uuid) {
                 gloo::console::log!("  Processing as non-TTY output");
-                // For non-TTY apps, write to xterm.js if it exists
-                let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
-                let write_script = format!(r#"
-                    if (window.terminals && window.terminals['{}']) {{
-                        const term = window.terminals['{}'];
-                        const bytes = atob('{}');
-                        term.write(bytes);
-                    }}
-                "#, uuid, uuid, encoded);
                 
-                let _ = eval(&write_script);
+                // Parse for INT10H escape sequences
+                let output = String::from_utf8_lossy(&data);
+                let (terminal_output, canvas_commands) = parse_int10h_sequences(&output, &uuid);
                 
-                // Also append to terminal outputs for display
-                let output = String::from_utf8_lossy(&data).to_string();
-                app_dispatch(AppAction::AppendOutput(uuid, output));
+                // Process any canvas commands
+                for cmd in canvas_commands {
+                    handle_canvas_command(&cmd, uuid);
+                }
+                
+                // Write remaining output to terminal
+                if !terminal_output.is_empty() {
+                    let encoded = base64::engine::general_purpose::STANDARD.encode(terminal_output.as_bytes());
+                    let write_script = format!(r#"
+                        if (window.terminals && window.terminals['{}']) {{
+                            const term = window.terminals['{}'];
+                            const bytes = atob('{}');
+                            term.write(bytes);
+                        }}
+                    "#, uuid, uuid, encoded);
+                    
+                    let _ = eval(&write_script);
+                    app_dispatch(AppAction::AppendOutput(uuid, terminal_output));
+                }
             }
         }
         ServerMessage::AppAdded { uuid } => {
@@ -154,7 +181,31 @@ pub fn handle_server_message(
         }
         ServerMessage::TTYOutput { uuid, data } => {
             gloo::console::log!(format!("🔌 TTY output message for {} ({} bytes)", uuid, data.len()));
-            terminal_dispatch(TerminalAction::AppendOutput(uuid, data));
+            
+            // Parse for INT10H sequences in TTY output too
+            let output = String::from_utf8_lossy(&data);
+            
+            // Debug: log if we see escape sequences
+            if output.contains("\x1b[") {
+                gloo::console::log!(format!("🎨 TTY contains escape sequences: {:?}", output));
+            }
+            
+            let (terminal_output, canvas_commands) = parse_int10h_sequences(&output, &uuid);
+            
+            // Debug: log canvas commands
+            if !canvas_commands.is_empty() {
+                gloo::console::log!(format!("🎨 Found {} canvas commands!", canvas_commands.len()));
+            }
+            
+            // Process any canvas commands
+            for cmd in canvas_commands {
+                handle_canvas_command(&cmd, uuid);
+            }
+            
+            // Send remaining output to terminal
+            if !terminal_output.is_empty() {
+                terminal_dispatch(TerminalAction::AppendOutput(uuid, terminal_output.into_bytes()));
+            }
         }
         ServerMessage::RunGroupList { groups } => {
             gloo::console::log!("RunGroups updated:", groups.len());
@@ -170,6 +221,252 @@ pub fn handle_server_message(
         }
         _ => {
             gloo::console::log!("Unhandled message type");
+        }
+    }
+}
+
+#[derive(Debug)]
+enum CanvasCommand {
+    EnterGraphicsMode,  // \x1b[FF
+    ExitGraphicsMode,   // \x1b[00
+    ShowCanvas,         // \x1b[?10h
+    HideCanvas,         // \x1b[?10l
+    Clear,              // \x1b[10;CLR
+    Blit { x: u32, y: u32, width: u32, height: u32, data: Vec<u8> },
+}
+
+fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasCommand>) {
+    let mut terminal_output = String::new();
+    let mut canvas_commands = Vec::new();
+    let mut chars = input.chars().peekable();
+    let mut in_graphics_mode = is_in_int10h_mode(uuid);
+    
+    // Debug log the input
+    if input.contains("\x1b[") {
+        gloo::console::log!(format!("🔍 INT10H Parser input ({} bytes): {:?}", input.len(), input));
+    }
+    
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            // Look for escape sequence
+            if chars.peek() == Some(&'[') {
+                chars.next(); // consume '['
+                
+                // Check for mode switching sequences first
+                if chars.peek() == Some(&'F') {
+                    chars.next(); // consume 'F'
+                    if chars.peek() == Some(&'F') {
+                        chars.next(); // consume 'F'
+                        // Enter graphics mode
+                        canvas_commands.push(CanvasCommand::EnterGraphicsMode);
+                        in_graphics_mode = true;
+                        set_int10h_mode(*uuid, true);
+                        gloo::console::log!("🎨 ENTERING INT10H GRAPHICS MODE");
+                        continue;
+                    }
+                } else if chars.peek() == Some(&'0') {
+                    chars.next(); // consume '0'
+                    if chars.peek() == Some(&'0') {
+                        chars.next(); // consume '0'
+                        // Exit graphics mode
+                        canvas_commands.push(CanvasCommand::ExitGraphicsMode);
+                        in_graphics_mode = false;
+                        set_int10h_mode(*uuid, false);
+                        gloo::console::log!("📺 EXITING INT10H GRAPHICS MODE");
+                        continue;
+                    } else {
+                        // Put back the '0' for other parsing
+                        terminal_output.push('\x1b');
+                        terminal_output.push('[');
+                        terminal_output.push('0');
+                    }
+                } else if chars.peek() == Some(&'?') {
+                    chars.next(); // consume '?'
+                    if let Some('1') = chars.next() {
+                        if let Some('0') = chars.next() {
+                            if let Some(cmd) = chars.next() {
+                                if cmd == 'h' {
+                                    canvas_commands.push(CanvasCommand::ShowCanvas);
+                                    continue;
+                                } else if cmd == 'l' {
+                                    canvas_commands.push(CanvasCommand::HideCanvas);
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                } else if chars.peek() == Some(&'1') {
+                    chars.next(); // consume '1'
+                    if chars.peek() == Some(&'0') {
+                        chars.next(); // consume '0'
+                        if chars.peek() == Some(&';') {
+                            chars.next(); // consume ';'
+                            
+                            // Parse INT10H command
+                            let mut cmd_str = String::new();
+                            // For BLIT commands, we need to read until we hit a control character
+                            // Base64 can contain +/= which are ASCII graphic
+                            while let Some(ch) = chars.peek() {
+                                // Stop at control characters (< 0x20) or DEL (0x7F)
+                                // but allow all printable ASCII including base64 chars
+                                if (*ch as u32) < 0x20 || (*ch as u32) == 0x7F {
+                                    break;
+                                }
+                                cmd_str.push(chars.next().unwrap());
+                            }
+                            
+                            if cmd_str == "CLR" {
+                                canvas_commands.push(CanvasCommand::Clear);
+                                gloo::console::log!("🧹 Parsed CLR command");
+                                continue;
+                            } else if cmd_str.starts_with("BLIT;") {
+                                // Parse BLIT command: BLIT;x;y;w;h;base64data
+                                let parts: Vec<&str> = cmd_str.split(';').collect();
+                                gloo::console::log!(format!("🎨 Parsing BLIT with {} parts, base64 len: {}", 
+                                    parts.len(), 
+                                    if parts.len() >= 6 { parts[5].len() } else { 0 }
+                                ));
+                                
+                                if parts.len() >= 6 {
+                                    if let (Ok(x), Ok(y), Ok(w), Ok(h)) = (
+                                        parts[1].parse::<u32>(),
+                                        parts[2].parse::<u32>(),
+                                        parts[3].parse::<u32>(),
+                                        parts[4].parse::<u32>(),
+                                    ) {
+                                        // Decode base64 data
+                                        let base64_data = parts[5];
+                                        gloo::console::log!(format!("📦 Decoding {} bytes of base64 for {}x{} image", 
+                                            base64_data.len(), w, h));
+                                        
+                                        match base64::engine::general_purpose::STANDARD.decode(base64_data) {
+                                            Ok(data) => {
+                                                gloo::console::log!(format!("✅ Decoded {} bytes (expected {} for {}x{}x3)", 
+                                                    data.len(), w * h * 3, w, h));
+                                                canvas_commands.push(CanvasCommand::Blit {
+                                                    x, y, width: w, height: h, data
+                                                });
+                                                continue;
+                                            }
+                                            Err(e) => {
+                                                gloo::console::error!(format!("❌ Base64 decode error: {:?}", e));
+                                            }
+                                        }
+                                    } else {
+                                        gloo::console::error!(format!("❌ Failed to parse BLIT coordinates: {:?}", &parts[1..5]));
+                                    }
+                                } else {
+                                    gloo::console::error!(format!("❌ BLIT command has {} parts, expected 6+", parts.len()));
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Not an INT10H sequence - only add to terminal if NOT in graphics mode
+                if !in_graphics_mode {
+                    terminal_output.push('\x1b');
+                    terminal_output.push('[');
+                }
+            } else {
+                // Not an escape sequence - only add if NOT in graphics mode
+                if !in_graphics_mode {
+                    terminal_output.push('\x1b');
+                }
+            }
+        } else {
+            // Regular character - only add if NOT in graphics mode
+            if !in_graphics_mode {
+                terminal_output.push(ch);
+            }
+        }
+    }
+    
+    (terminal_output, canvas_commands)
+}
+
+fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
+    gloo::console::log!(format!("🎨 Canvas command for {}: {:?}", uuid, cmd));
+    
+    // Get canvas element
+    let window = web_sys::window().unwrap();
+    let document = window.document().unwrap();
+    
+    match cmd {
+        CanvasCommand::EnterGraphicsMode => {
+            // Graphics mode already set by parser
+            gloo::console::log!("🎨 INT10H Graphics Mode ACTIVATED");
+        }
+        CanvasCommand::ExitGraphicsMode => {
+            // Graphics mode already cleared by parser
+            gloo::console::log!("📺 INT10H Graphics Mode DEACTIVATED");
+        }
+        CanvasCommand::ShowCanvas => {
+            if let Some(container) = document.get_element_by_id("int10h-container") {
+                let _ = container.set_attribute("style", "display: block; position: absolute; right: 20px; top: 20px; z-index: 1000;");
+                gloo::console::log!("✅ INT10H Canvas SHOWN");
+            } else {
+                gloo::console::error!("❌ int10h-container not found!");
+            }
+        }
+        CanvasCommand::HideCanvas => {
+            if let Some(container) = document.get_element_by_id("int10h-container") {
+                let _ = container.set_attribute("style", "display: none;");
+                gloo::console::log!("👻 INT10H Canvas HIDDEN");
+            }
+        }
+        CanvasCommand::Clear => {
+            if let Some(canvas) = document.get_element_by_id("int10h-canvas") {
+                if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
+                    if let Ok(Some(ctx)) = canvas.get_context("2d") {
+                        if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
+                            ctx.set_fill_style(&JsValue::from_str("#0A0A0A"));
+                            ctx.fill_rect(0.0, 0.0, 640.0, 480.0);
+                            gloo::console::log!("🧹 INT10H Canvas CLEARED");
+                        }
+                    }
+                } else {
+                    gloo::console::error!("❌ Failed to cast canvas element!");
+                }
+            } else {
+                gloo::console::error!("❌ int10h-canvas element not found!");
+            }
+        }
+        CanvasCommand::Blit { x, y, width, height, data } => {
+            gloo::console::log!(format!("🎨 BLIT: {}x{} at ({},{}), {} bytes", width, height, x, y, data.len()));
+            
+            if let Some(canvas) = document.get_element_by_id("int10h-canvas") {
+                if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
+                    if let Ok(Some(ctx)) = canvas.get_context("2d") {
+                        if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
+                            // Convert RGB888 to RGBA for canvas
+                            let mut rgba_data = Vec::with_capacity((width * height * 4) as usize);
+                            for chunk in data.chunks(3) {
+                                if chunk.len() == 3 {
+                                    rgba_data.push(chunk[0]); // R
+                                    rgba_data.push(chunk[1]); // G
+                                    rgba_data.push(chunk[2]); // B
+                                    rgba_data.push(255);      // A
+                                }
+                            }
+                            
+                            // Create ImageData
+                            let clamped = wasm_bindgen::Clamped(&rgba_data[..]);
+                            if let Ok(image_data) = ImageData::new_with_u8_clamped_array_and_sh(
+                                clamped,
+                                *width,
+                                *height,
+                            ) {
+                                // Draw to canvas
+                                let _ = ctx.put_image_data(&image_data, *x as f64, *y as f64);
+                                gloo::console::log!("✅ BLIT complete!");
+                            } else {
+                                gloo::console::error!("❌ Failed to create ImageData");
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

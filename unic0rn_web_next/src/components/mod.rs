@@ -13,6 +13,7 @@ pub mod upload_modal;
 pub mod file_viewer;
 pub mod error_modal;
 pub mod file_manager;
+pub mod canvas_overlay;
 
 pub use header::Header;
 pub use sidebar::Sidebar;
@@ -29,3 +30,4 @@ pub use upload_modal::UploadModal;
 pub use file_viewer::FileViewer;
 pub use error_modal::ErrorModal;
 pub use file_manager::FileManager;
+pub use canvas_overlay::CanvasOverlay;

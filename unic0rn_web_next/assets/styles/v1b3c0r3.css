@@ -480,3 +480,123 @@ input:focus, select:focus, textarea:focus {
     color: var(--cyber-cyan) !important;
     cursor: pointer;
 }
+
+/* INT10H CANVAS OVERLAY V1B3C0R3 */
+.canvas-overlay-container {
+    position: absolute;
+    right: 80px;
+    top: 80px;
+    z-index: 100;
+    width: 640px;
+    height: 480px;
+}
+
+.int10h-canvas {
+    position: absolute;
+    width: 640px;
+    height: 480px;
+    border: 2px solid var(--cyber-cyan);
+    box-shadow: 
+        0 0 20px var(--cyber-cyan),
+        0 0 40px rgba(0, 255, 255, 0.5),
+        inset 0 0 20px rgba(0, 255, 255, 0.1);
+    background: var(--void-black);
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+}
+
+/* CRT scanlines overlay */
+.canvas-scanlines {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 640px;
+    height: 480px;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 0, 0, 0.3) 2px,
+        rgba(0, 0, 0, 0.3) 4px,
+        transparent 4px,
+        transparent 6px,
+        rgba(0, 255, 65, 0.03) 6px,
+        rgba(0, 255, 65, 0.03) 8px
+    );
+    opacity: 0.5;
+    mix-blend-mode: multiply;
+}
+
+/* Phosphor glow effect */
+.canvas-glow {
+    position: absolute;
+    top: -10px;
+    left: -10px;
+    width: 660px;
+    height: 500px;
+    pointer-events: none;
+    background: radial-gradient(
+        ellipse at center,
+        transparent 30%,
+        rgba(0, 255, 255, 0.05) 60%,
+        rgba(0, 255, 255, 0.1) 100%
+    );
+    animation: canvas-pulse 8s ease-in-out infinite;
+}
+
+@keyframes canvas-pulse {
+    0%, 100% {
+        opacity: 0.5;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.8;
+        transform: scale(1.02);
+    }
+}
+
+/* Grid overlay */
+.int10h-canvas::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+        linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 0, 255, 0.03) 1px, transparent 1px);
+    background-size: 10px 10px;
+    pointer-events: none;
+    opacity: 0.5;
+}
+
+/* Chromatic aberration on canvas edges */
+.int10h-canvas::after {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    background: linear-gradient(
+        45deg,
+        rgba(255, 0, 127, 0.1),
+        rgba(0, 255, 255, 0.1),
+        rgba(255, 0, 127, 0.1)
+    );
+    opacity: 0.3;
+    pointer-events: none;
+    animation: chromatic-shift 10s ease-in-out infinite;
+}
+
+@keyframes chromatic-shift {
+    0%, 100% {
+        filter: hue-rotate(0deg);
+    }
+    50% {
+        filter: hue-rotate(30deg);
+    }
+}

@@ -123,6 +123,7 @@ async fn main() -> Result<()> {
             let msg = ClientMessage::AddPythonApp {
                 script_name: script_name.clone(),
                 script_content,
+                run_group: None,
             };
             let bytes = serde_cbor::to_vec(&msg)?;
             write.send(Message::Binary(bytes)).await?;
