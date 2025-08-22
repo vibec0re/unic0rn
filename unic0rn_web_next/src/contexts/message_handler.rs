@@ -130,6 +130,20 @@ pub fn handle_server_message(
                 crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
             ));
         }
+        ServerMessage::DirCreated { uuid, path } => {
+            gloo::console::log!(format!("📁 Directory created: {} for app {}", &path, uuid));
+            // Request updated file list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+            ));
+        }
+        ServerMessage::DirDeleted { uuid, path } => {
+            gloo::console::log!(format!("🗑️ Directory deleted: {} for app {}", &path, uuid));
+            // Request updated file list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+            ));
+        }
         ServerMessage::TTYAttached { uuid } => {
             gloo::console::log!(format!("🔌 TTY attached to app: {}", uuid));
             terminal_dispatch(TerminalAction::CreateTerminal(uuid));

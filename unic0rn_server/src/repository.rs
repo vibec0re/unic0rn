@@ -390,25 +390,56 @@ impl Repository {
     }
 
     pub async fn list_files(&self, uuid: Uuid) -> Result<Vec<unic0rn_data::FileInfo>, AppError> {
+        self.list_files_with_path(uuid, "/").await
+    }
+    
+    pub async fn list_files_with_path(&self, uuid: Uuid, path: &str) -> Result<Vec<unic0rn_data::FileInfo>, AppError> {
         if !self.apps.contains_key(&uuid) {
             return Err(AppError::NotFound(uuid));
         }
 
+        // Sanitize path - handle both "/" and "/subdir" cases
+        let clean_path = if path == "/" || path.is_empty() {
+            String::new()
+        } else {
+            path.trim_start_matches('/')
+                .replace("..", "")
+                .replace("//", "/")
+        };
+        
+        tracing::debug!("📁 Listing files for path '{}' (clean: '{}')", path, clean_path);
+        
         let storage_dir = self.storage_dir(uuid);
+        let target_dir = if clean_path.is_empty() {
+            storage_dir.clone()
+        } else {
+            storage_dir.join(&clean_path)
+        };
+        
+        tracing::debug!("📁 Target directory: {:?}", target_dir);
+        
         let mut files = Vec::new();
 
-        if storage_dir.exists() {
-            let mut entries = fs::read_dir(&storage_dir).await?;
+        if target_dir.exists() {
+            let mut entries = fs::read_dir(&target_dir).await?;
             while let Some(entry) = entries.next_entry().await? {
                 if let Ok(metadata) = entry.metadata().await {
                     let name = entry.file_name().to_string_lossy().to_string();
+                    
+                    // Build the full path relative to storage root
+                    let full_path = if clean_path.is_empty() {
+                        format!("/{}", name)
+                    } else {
+                        format!("/{}/{}", clean_path, name)
+                    };
+                    
                     if metadata.is_file() {
                         files.push(unic0rn_data::FileInfo {
                             name: name.clone(),
                             size: metadata.len(),
                             modified: Utc::now(), // Simplified for now
                             is_dir: false,
-                            path: format!("/{}", name),
+                            path: full_path,
                         });
                     } else if metadata.is_dir() {
                         files.push(unic0rn_data::FileInfo {
@@ -416,11 +447,14 @@ impl Repository {
                             size: 0,
                             modified: Utc::now(),
                             is_dir: true,
-                            path: format!("/{}", name),
+                            path: full_path,
                         });
                     }
                 }
             }
+            tracing::debug!("📁 Found {} entries in {:?}", files.len(), target_dir);
+        } else {
+            tracing::warn!("⚠️ Directory does not exist: {:?}", target_dir);
         }
 
         Ok(files)
@@ -436,13 +470,35 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        // Sanitize filename - only allow simple filenames
-        let safe_filename = filename
+        // Handle paths in filename - extract directory and filename
+        let path_parts: Vec<&str> = filename.split('/').collect();
+        let (dir_path, file_name) = if path_parts.len() > 1 {
+            let dirs = &path_parts[..path_parts.len()-1];
+            let clean_dir = dirs.join("/")
+                .replace("..", "")
+                .replace("//", "/");
+            (clean_dir, path_parts[path_parts.len()-1].to_string())
+        } else {
+            (String::new(), filename.to_string())
+        };
+        
+        // Sanitize filename
+        let safe_filename = file_name
             .replace("..", "")
             .replace("/", "")
             .replace("\\", "");
 
-        let file_path = self.storage_dir(uuid).join(&safe_filename);
+        let storage_dir = self.storage_dir(uuid);
+        let target_dir = if dir_path.is_empty() {
+            storage_dir
+        } else {
+            let full_dir = storage_dir.join(&dir_path);
+            // Create directory if it doesn't exist
+            fs::create_dir_all(&full_dir).await?;
+            full_dir
+        };
+        
+        let file_path = target_dir.join(&safe_filename);
         fs::write(file_path, data).await?;
 
         Ok(())
@@ -453,11 +509,13 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        let safe_filename = filename
+        // Handle full paths - sanitize but preserve directory structure
+        let safe_path = filename
+            .trim_start_matches('/')
             .replace("..", "")
-            .replace("/", "")
-            .replace("\\", "");
-        let file_path = self.storage_dir(uuid).join(&safe_filename);
+            .replace("//", "/");
+        
+        let file_path = self.storage_dir(uuid).join(&safe_path);
 
         let data = fs::read(file_path).await?;
         Ok(data)
@@ -468,11 +526,13 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        let safe_filename = filename
+        // Handle full paths - sanitize but preserve directory structure
+        let safe_path = filename
+            .trim_start_matches('/')
             .replace("..", "")
-            .replace("/", "")
-            .replace("\\", "");
-        let file_path = self.storage_dir(uuid).join(&safe_filename);
+            .replace("//", "/");
+        
+        let file_path = self.storage_dir(uuid).join(&safe_path);
 
         fs::remove_file(file_path).await?;
         Ok(())

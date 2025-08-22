@@ -33,11 +33,16 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
         let current_dir = current_dir.clone();
         let uuid = uuid.clone();
         use_effect_with(current_dir.clone(), move |dir| {
-            gloo::console::log!(format!("📂 Requesting files for path: {}", &**dir));
+            let path_to_request = if &**dir == "/" {
+                "/".to_string()
+            } else {
+                (**dir).clone()
+            };
+            gloo::console::log!(format!("📂 Requesting files for app {} at path: {}", uuid, &path_to_request));
             ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                 ClientMessage::ListFiles { 
                     uuid, 
-                    path: (**dir).clone() 
+                    path: path_to_request
                 }
             ));
             || {}
@@ -49,12 +54,14 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
         let ws_ctx = ws_ctx.clone();
         let current_dir = current_dir.clone();
         let uuid = uuid.clone();
-        use_effect_with((), move |_| {
+        use_effect_with(current_dir.clone(), move |dir| {
+            let ws_ctx = ws_ctx.clone();
+            let dir_clone = (**dir).clone();
             let interval = gloo::timers::callback::Interval::new(5000, move || {
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                     ClientMessage::ListFiles { 
                         uuid, 
-                        path: (*current_dir).clone() 
+                        path: dir_clone.clone() 
                     }
                 ));
             });
@@ -63,8 +70,15 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
         });
     }
     
-    // Get files for current app
-    let files = app_ctx.app_files.get(&uuid).cloned().unwrap_or_default();
+    // Get files for current app and sort directories first
+    let mut files = app_ctx.app_files.get(&uuid).cloned().unwrap_or_default();
+    files.sort_by(|a, b| {
+        match (a.is_dir, b.is_dir) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.cmp(&b.name)
+        }
+    });
     
     // Navigate to directory
     let on_navigate_dir = {
@@ -88,16 +102,41 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
     
     html! {
         <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
-            // Path header
-            <div style="padding: 0.25rem 0.5rem; background: var(--void-black); border-bottom: 1px solid var(--grid-lines); font-size: 0.7rem; color: var(--cyber-pink); font-family: monospace;">
-                {format!("[{}]", &*current_dir)}
-            </div>
-            
-            // Files header with upload button
-            <div style="padding: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
-                <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
-                    {"[+] UPLOAD"}
+            // Files header with buttons
+            <div style="padding: 0.5rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
+                    <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                        <button 
+                            class="cyber-btn" 
+                            style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                            onclick={{
+                                let ws_ctx = ws_ctx.clone();
+                                let current_dir = current_dir.clone();
+                                Callback::from(move |_| {
+                                    if let Some(window) = web_sys::window() {
+                                        if let Ok(Some(name)) = window.prompt_with_message("Enter directory name:") {
+                                            if !name.is_empty() {
+                                                let current_dir_str = current_dir.to_string();
+                                                let path = if current_dir_str == "/" {
+                                                    format!("/{}", name)
+                                                } else {
+                                                    format!("{}/{}", current_dir_str, name)
+                                                };
+                                                gloo::console::log!(format!("📁 Creating directory: {}", path));
+                                                ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                    ClientMessage::CreateDir { uuid, path }
+                                                ));
+                                            }
+                                        }
+                                    }
+                                })
+                            }}
+                        >
+                            {"[📁] MKDIR"}
+                        </button>
+                        <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
+                            {"[📄] UPLOAD"}
                     <input 
                         type="file" 
                         style="display: none;"
@@ -109,9 +148,12 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                     if let Some(files) = input.files() {
                                         if let Some(file) = files.item(0) {
                                             let filename = file.name();
-                                            // Don't add path prefix, just use filename for now
-                                            // let filepath = format!("{}/{}", &*current_dir, filename);
-                                            let filepath = filename.clone();
+                                            // Build full path with current directory
+                                            let filepath = if &*current_dir == "/" {
+                                                filename.clone()
+                                            } else {
+                                                format!("{}/{}", current_dir.trim_end_matches('/'), filename)
+                                            };
                                             gloo::console::log!("📤 Uploading file:", &filepath);
                                             gloo::console::log!("📁 Current dir:", &*current_dir);
                                             gloo::console::log!("🆔 App UUID:", uuid.to_string());
@@ -160,56 +202,87 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                             })
                         }}
                     />
-                </label>
+                        </label>
+                    </div>
+                </div>
+                
+                // Path header - now below FILES:
+                <div style="padding: 0.25rem 0.5rem; background: var(--void-black); border: 1px solid var(--grid-lines); margin-top: 0.5rem; font-size: 0.7rem; color: var(--cyber-pink); font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                     title={format!("[{}]", &*current_dir)}>
+                    {format!("[{}]", &*current_dir)}
+                </div>
             </div>
             
             // File list
             <div style="max-height: 200px; overflow-y: auto;">
-                {if files.is_empty() {
-                    html! {
-                        <div style="padding: 0.5rem; color: var(--text-muted); font-size: 0.875rem;">
-                            {"No files"}
-                        </div>
-                    }
-                } else {
-                    html! {
-                        <div style="padding: 0 0.5rem;">
-                            // Parent directory navigation
-                            {if &*current_dir != "/" {
-                                html! {
-                                    <FileEntry
-                                        name={"..".to_string()}
-                                        is_dir={true}
-                                        is_parent={true}
-                                        size={0}
-                                        path={"".to_string()}
-                                        app_uuid={uuid}
-                                        on_navigate={on_navigate_parent.clone()}
-                                    />
-                                }
-                            } else {
-                                html! {}
-                            }}
-                            
-                            // Files and directories
-                            {for files.iter().map(|file| {
-                                let on_nav = on_navigate_dir.clone();
-                                let file_path = file.path.clone();
-                                html! {
-                                    <FileEntry
-                                        name={file.name.clone()}
-                                        is_dir={file.is_dir}
-                                        is_parent={false}
-                                        size={file.size}
-                                        path={file.path.clone()}
-                                        app_uuid={uuid}
-                                        on_navigate={Callback::from(move |_| on_nav.emit(file_path.clone()))}
-                                    />
-                                }
-                            })}
-                        </div>
-                    }
-                }}
+                <div style="padding: 0 0.5rem;">
+                    // RMDIR button when inside a directory
+                    {if &*current_dir != "/" {
+                        let ws_ctx_rmdir = ws_ctx.clone();
+                        let current_dir_del = current_dir.clone();
+                        html! {
+                            <>
+                                <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
+                                    <button
+                                        onclick={Callback::from(move |_| {
+                                            if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 CURR3NT D1R3CT0RY {}?", &*current_dir_del)).unwrap_or(false) {
+                                                ws_ctx_rmdir.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                    ClientMessage::DeleteDir { uuid, path: (*current_dir_del).clone() }
+                                                ));
+                                            }
+                                        })}
+                                        style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer; width: 100%;"
+                                        class="hover:border-red-500 hover:text-red-400"
+                                    >
+                                        {"[RMDIR THIS DIR]"}
+                                    </button>
+                                </div>
+                                // Parent directory navigation [..]
+                                <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
+                                    <div 
+                                        style="display: flex; align-items: center; font-size: 0.75rem; cursor: pointer; color: var(--cyber-cyan);"
+                                        onclick={on_navigate_parent.clone()}
+                                    >
+                                        <span style="flex: 1;">
+                                            {"📁 [..]"}
+                                        </span>
+                                    </div>
+                                </div>
+                            </>
+                        }
+                    } else {
+                        html! {}
+                    }}
+                    
+                    // Files and directories
+                    {if files.is_empty() && &*current_dir != "/" {
+                        html! {
+                            <div style="padding: 0.5rem 0; color: var(--text-muted); font-size: 0.75rem;">
+                                {"Empty directory"}
+                            </div>
+                        }
+                    } else {
+                        html! {
+                            <>
+                                {for files.iter().map(|file| {
+                                    let on_nav = on_navigate_dir.clone();
+                                    let file_path = file.path.clone();
+                                    html! {
+                                        <FileEntry
+                                            name={file.name.clone()}
+                                            is_dir={file.is_dir}
+                                            is_parent={false}
+                                            size={file.size}
+                                            path={file.path.clone()}
+                                            app_uuid={uuid}
+                                            on_navigate={Callback::from(move |_| on_nav.emit(file_path.clone()))}
+                                        />
+                                    }
+                                })}
+                            </>
+                        }
+                    }}
+                </div>
             </div>
         </div>
     }
@@ -243,8 +316,7 @@ fn file_entry(props: &FileEntryProps) -> Html {
     html! {
         <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
             <div 
-                style={format!(
-                    "display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; {}",
+                style={format!("display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; gap: 0.5rem; {}",
                     if props.is_dir { "cursor: pointer;" } else { "" }
                 )}
                 onclick={if props.is_dir {
@@ -253,17 +325,19 @@ fn file_entry(props: &FileEntryProps) -> Html {
                 } else {
                     Callback::from(|_| {})
                 }}
+                title={props.name.clone()}
             >
-                <span style={format!("color: {}; flex: 1;", color)}>
+                <span style={format!("color: {}; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: text-shadow 0.2s;", color)}
+                      class={if props.is_dir { "hover-glow-cyan" } else { "" }}>
                     {icon}{" "}{&props.name}
                 </span>
-                <span style="color: var(--text-muted); margin-right: 0.5rem;">
+                <span style="color: var(--text-muted); flex-shrink: 0; font-size: 0.65rem;">
                     {size_str}
                 </span>
             </div>
             
-            // File actions (only for files, not directories)
-            {if !props.is_dir && !props.is_parent {
+            // File actions only (no dir actions here)
+            {if !props.is_dir {
                 let uuid = props.app_uuid;
                 let filename = props.path.clone();
                 let filename_show = filename.clone();

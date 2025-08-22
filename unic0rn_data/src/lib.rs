@@ -144,6 +144,14 @@ pub enum ServerMessage {
         uuid: Uuid,
         filename: String,
     },
+    DirCreated {
+        uuid: Uuid,
+        path: String,
+    },
+    DirDeleted {
+        uuid: Uuid,
+        path: String,
+    },
     // TTY operations
     TTYAttached {
         uuid: Uuid,
@@ -249,6 +257,14 @@ pub enum ClientMessage {
     DeleteFile {
         uuid: Uuid,
         filename: String,
+    },
+    CreateDir {
+        uuid: Uuid,
+        path: String,
+    },
+    DeleteDir {
+        uuid: Uuid,
+        path: String,
     },
     ClearOutput {
         uuid: Uuid,

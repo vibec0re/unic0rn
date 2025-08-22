@@ -524,17 +524,22 @@ async fn handle_client_message(
         }
 
         // File operations
-        ClientMessage::ListFiles { uuid, path: _ } => match state.repository.list_files(uuid).await {
-            Ok(files) => {
-                let _ = tx.send(ServerMessage::FileList { uuid, files }).await;
-            }
-            Err(_) => {
-                let _ = tx
-                    .send(ServerMessage::Error {
-                        code: ErrorCode::AppNotFound,
-                        message: format!("App {} not found", uuid),
-                    })
-                    .await;
+        ClientMessage::ListFiles { uuid, path } => {
+            tracing::info!("📂 ListFiles request for app {} at path: {}", uuid, path);
+            match state.repository.list_files_with_path(uuid, &path).await {
+                Ok(files) => {
+                    tracing::info!("📂 Found {} files/dirs at path {}", files.len(), path);
+                    let _ = tx.send(ServerMessage::FileList { uuid, files }).await;
+                }
+                Err(e) => {
+                    tracing::error!("❌ Failed to list files: {}", e);
+                    let _ = tx
+                        .send(ServerMessage::Error {
+                            code: ErrorCode::AppNotFound,
+                            message: format!("App {} not found", uuid),
+                        })
+                        .await;
+                }
             }
         },
 
@@ -592,6 +597,103 @@ async fn handle_client_message(
                             message: e.to_string(),
                         })
                         .await;
+                }
+            }
+        }
+
+        ClientMessage::CreateDir { uuid, path } => {
+            // Create directory in app's storage
+            if state.repository.get_app(uuid).await.is_err() {
+                let _ = tx.send(ServerMessage::Error {
+                    code: ErrorCode::AppNotFound,
+                    message: format!("App {} not found", uuid),
+                }).await;
+                return;
+            }
+            
+            // Sanitize path - remove leading slash and any parent directory references
+            let safe_path = path
+                .trim_start_matches('/')
+                .replace("..", "")
+                .replace("//", "/");
+            
+            let storage_dir = state.repository.storage_dir(uuid);
+            let dir_path = if safe_path.is_empty() {
+                storage_dir
+            } else {
+                storage_dir.join(&safe_path)
+            };
+            
+            match tokio::fs::create_dir_all(&dir_path).await {
+                Ok(()) => {
+                    tracing::info!("📁 Created directory: {:?} for app {}", dir_path, uuid);
+                    let _ = tx.send(ServerMessage::DirCreated { uuid, path: path.clone() }).await;
+                }
+                Err(e) => {
+                    tracing::error!("❌ Failed to create directory: {}", e);
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: format!("Failed to create directory: {}", e),
+                    }).await;
+                }
+            }
+        }
+        
+        ClientMessage::DeleteDir { uuid, path } => {
+            // Delete directory from app's storage
+            if state.repository.get_app(uuid).await.is_err() {
+                let _ = tx.send(ServerMessage::Error {
+                    code: ErrorCode::AppNotFound,
+                    message: format!("App {} not found", uuid),
+                }).await;
+                return;
+            }
+            
+            // Sanitize path - remove leading slash and any parent directory references
+            let safe_path = path
+                .trim_start_matches('/')
+                .replace("..", "")
+                .replace("//", "/");
+            
+            if safe_path.is_empty() {
+                let _ = tx.send(ServerMessage::Error {
+                    code: ErrorCode::PermissionDenied,
+                    message: "Cannot delete root storage directory".to_string(),
+                }).await;
+                return;
+            }
+            
+            let storage_dir = state.repository.storage_dir(uuid);
+            let dir_path = storage_dir.join(&safe_path);
+            
+            // Check if directory exists and is actually a directory
+            match tokio::fs::metadata(&dir_path).await {
+                Ok(metadata) if metadata.is_dir() => {
+                    match tokio::fs::remove_dir_all(&dir_path).await {
+                        Ok(()) => {
+                            tracing::info!("🗑️ Deleted directory: {:?} for app {}", dir_path, uuid);
+                            let _ = tx.send(ServerMessage::DirDeleted { uuid, path: path.clone() }).await;
+                        }
+                        Err(e) => {
+                            tracing::error!("❌ Failed to delete directory: {}", e);
+                            let _ = tx.send(ServerMessage::Error {
+                                code: ErrorCode::InternalError,
+                                message: format!("Failed to delete directory: {}", e),
+                            }).await;
+                        }
+                    }
+                }
+                Ok(_) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: "Path is not a directory".to_string(),
+                    }).await;
+                }
+                Err(e) => {
+                    let _ = tx.send(ServerMessage::Error {
+                        code: ErrorCode::InternalError,
+                        message: format!("Directory not found: {}", e),
+                    }).await;
                 }
             }
         }

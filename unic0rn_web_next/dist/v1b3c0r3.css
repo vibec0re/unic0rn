@@ -473,3 +473,10 @@ input:focus, select:focus, textarea:focus {
         nova-flicker 45s linear infinite,
         plasma-glow 120s ease-in-out infinite; /* ULTRA SLOW PLASMA */
 }
+
+/* File manager V1B3C0R3 hover effects */
+.hover-glow-cyan:hover {
+    text-shadow: 0 0 8px var(--cyber-cyan), 0 0 12px var(--cyber-cyan);
+    color: var(--cyber-cyan) !important;
+    cursor: pointer;
+}
