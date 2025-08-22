@@ -185,8 +185,6 @@ pub fn handle_server_message(
             terminal_dispatch(TerminalAction::DetachTerminal(uuid));
         }
         ServerMessage::TTYOutput { uuid, data } => {
-            gloo::console::log!(format!("🔌 TTY output message for {} ({} bytes)", uuid, data.len()));
-            
             // Get any buffered incomplete sequence from previous chunk
             let mut buffer = INT10H_BUFFER.lock().unwrap();
             let buffered = buffer.get(&uuid).cloned().unwrap_or_default();
@@ -195,27 +193,15 @@ pub fn handle_server_message(
             let output = String::from_utf8_lossy(&data);
             let combined = buffered + &output;
             
-            // Debug: log if we see escape sequences
-            if combined.contains("\x1b[") {
-                gloo::console::log!(format!("🎨 TTY contains escape sequences (first 200 chars): {:?}", 
-                    &combined.chars().take(200).collect::<String>()));
-            }
-            
             let (terminal_output, canvas_commands, incomplete) = parse_int10h_sequences_with_buffer(&combined, &uuid);
             
             // Store any incomplete sequence for next chunk
             if !incomplete.is_empty() {
-                gloo::console::log!(format!("📦 Buffering incomplete sequence ({} chars) for next chunk", incomplete.len()));
                 buffer.insert(uuid, incomplete);
             } else {
                 buffer.remove(&uuid);
             }
             drop(buffer); // Release lock
-            
-            // Debug: log canvas commands
-            if !canvas_commands.is_empty() {
-                gloo::console::log!(format!("🎨 Found {} canvas commands!", canvas_commands.len()));
-            }
             
             // Process any canvas commands
             for cmd in canvas_commands {
@@ -255,16 +241,11 @@ enum CanvasCommand {
     Blit { x: u32, y: u32, width: u32, height: u32, data: Vec<u8> },
 }
 
-fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<CanvasCommand>, String) {
+fn parse_int10h_sequences_with_buffer(input: &str, _uuid: &Uuid) -> (String, Vec<CanvasCommand>, String) {
     let mut terminal_output = String::new();
     let mut canvas_commands = Vec::new();
     let mut chars = input.chars().peekable();
     let mut incomplete = String::new();
-    
-    // Debug log the input
-    if input.contains("\x1b[") {
-        gloo::console::log!(format!("🔍 INT10H Parser input ({} bytes)", input.len()));
-    }
     
     while let Some(ch) = chars.next() {
         if ch == '\x1b' {
@@ -279,8 +260,7 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
                         chars.next(); // consume 'F'
                         // Enter graphics mode
                         canvas_commands.push(CanvasCommand::EnterGraphicsMode);
-                        set_int10h_mode(*uuid, true);
-                        gloo::console::log!("🎨 ENTERING INT10H GRAPHICS MODE");
+                        set_int10h_mode(*_uuid, true);
                         continue;
                     }
                 } else if chars.peek() == Some(&'0') {
@@ -289,8 +269,7 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
                         chars.next(); // consume '0'
                         // Exit graphics mode
                         canvas_commands.push(CanvasCommand::ExitGraphicsMode);
-                        set_int10h_mode(*uuid, false);
-                        gloo::console::log!("📺 EXITING INT10H GRAPHICS MODE");
+                        set_int10h_mode(*_uuid, false);
                         continue;
                     } else {
                         // Put back the '0' for other parsing
@@ -335,7 +314,6 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
                             
                             if cmd_str == "CLR" {
                                 canvas_commands.push(CanvasCommand::Clear);
-                                gloo::console::log!("🧹 Parsed CLR command");
                                 continue;
                             } else if cmd_str.starts_with("BLIT;") {
                                 // Parse BLIT command: BLIT;x;y;w;h;base64data
@@ -354,13 +332,9 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
                                             let base64_data = parts[5];
                                             let expected_base64_len = ((w * h * 3 + 2) / 3) * 4; // Calculate expected base64 length
                                             
-                                            gloo::console::log!(format!("📦 BLIT base64: {} chars, expected ~{} for {}x{}", 
-                                                base64_data.len(), expected_base64_len, w, h));
-                                            
                                             // Check if we might have incomplete base64
                                             if base64_data.len() < expected_base64_len as usize {
                                                 // Incomplete - buffer the entire escape sequence
-                                                gloo::console::log!("⏳ BLIT command appears incomplete, buffering...");
                                                 incomplete = format!("\x1b[10;{}", cmd_str);
                                                 // Don't add to terminal output
                                                 continue;
@@ -369,32 +343,25 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
                                             // Try to decode
                                             match base64::engine::general_purpose::STANDARD.decode(base64_data) {
                                                 Ok(data) => {
-                                                    gloo::console::log!(format!("✅ Decoded {} bytes (expected {} for {}x{}x3)", 
-                                                        data.len(), w * h * 3, w, h));
                                                     canvas_commands.push(CanvasCommand::Blit {
                                                         x, y, width: w, height: h, data
                                                     });
                                                     continue;
                                                 }
-                                                Err(e) => {
+                                                Err(_) => {
                                                     // Might be incomplete, buffer it
-                                                    gloo::console::log!(format!("⚠️ Base64 decode error: {:?}, buffering...", e));
                                                     incomplete = format!("\x1b[10;{}", cmd_str);
                                                     continue;
                                                 }
                                             }
                                         } else {
                                             // No base64 data yet, buffer
-                                            gloo::console::log!("⏳ BLIT command missing base64 data, buffering...");
                                             incomplete = format!("\x1b[10;{}", cmd_str);
                                             continue;
                                         }
-                                    } else {
-                                        gloo::console::error!(format!("❌ Failed to parse BLIT coordinates: {:?}", &parts[1..5]));
                                     }
                                 } else {
                                     // Not enough parts yet, buffer
-                                    gloo::console::log!("⏳ BLIT command incomplete, buffering...");
                                     incomplete = format!("\x1b[10;{}", cmd_str);
                                     continue;
                                 }
@@ -421,7 +388,6 @@ fn parse_int10h_sequences_with_buffer(input: &str, uuid: &Uuid) -> (String, Vec<
         incomplete = terminal_output.chars().rev().take_while(|&c| c == '[' || c == '\x1b').collect::<String>();
         incomplete = incomplete.chars().rev().collect();
         terminal_output.truncate(terminal_output.len() - incomplete.len());
-        gloo::console::log!(format!("📦 Buffering incomplete escape at end: {:?}", incomplete));
     }
     
     (terminal_output, canvas_commands, incomplete)
@@ -434,7 +400,6 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
 }
 
 fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
-    gloo::console::log!(format!("🎨 Canvas command for {}: {:?}", uuid, cmd));
     
     // Get canvas element with app-specific ID
     let window = web_sys::window().unwrap();
@@ -445,24 +410,18 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
     match cmd {
         CanvasCommand::EnterGraphicsMode => {
             // Graphics mode already set by parser
-            gloo::console::log!(format!("🎨 INT10H Graphics Mode ACTIVATED for app {}", uuid));
         }
         CanvasCommand::ExitGraphicsMode => {
             // Graphics mode already cleared by parser
-            gloo::console::log!(format!("📺 INT10H Graphics Mode DEACTIVATED for app {}", uuid));
         }
         CanvasCommand::ShowCanvas => {
             if let Some(container) = document.get_element_by_id(&container_id) {
                 let _ = container.set_attribute("style", "display: block; position: absolute; right: 20px; top: 20px; z-index: 1000;");
-                gloo::console::log!(format!("✅ INT10H Canvas SHOWN for app {}", uuid));
-            } else {
-                gloo::console::error!(format!("❌ {} not found!", container_id));
             }
         }
         CanvasCommand::HideCanvas => {
             if let Some(container) = document.get_element_by_id(&container_id) {
                 let _ = container.set_attribute("style", "display: none;");
-                gloo::console::log!(format!("👻 INT10H Canvas HIDDEN for app {}", uuid));
             }
         }
         CanvasCommand::Clear => {
@@ -472,18 +431,12 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                         if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
                             ctx.set_fill_style(&JsValue::from_str("#0A0A0A"));
                             ctx.fill_rect(0.0, 0.0, 640.0, 480.0);
-                            gloo::console::log!(format!("🧹 INT10H Canvas CLEARED for app {}", uuid));
                         }
                     }
-                } else {
-                    gloo::console::error!(format!("❌ Failed to cast canvas element for app {}!", uuid));
                 }
-            } else {
-                gloo::console::error!(format!("❌ {} element not found!", canvas_id));
             }
         }
         CanvasCommand::Blit { x, y, width, height, data } => {
-            gloo::console::log!(format!("🎨 BLIT for app {}: {}x{} at ({},{}), {} bytes", uuid, width, height, x, y, data.len()));
             
             if let Some(canvas) = document.get_element_by_id(&canvas_id) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
@@ -509,9 +462,6 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                             ) {
                                 // Draw to canvas
                                 let _ = ctx.put_image_data(&image_data, *x as f64, *y as f64);
-                                gloo::console::log!(format!("✅ BLIT complete for app {}!", uuid));
-                            } else {
-                                gloo::console::error!(format!("❌ Failed to create ImageData for app {}", uuid));
                             }
                         }
                     }
