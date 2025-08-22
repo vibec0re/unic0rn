@@ -128,6 +128,17 @@ impl Component for TerminalPanel {
                 // Clean up old interval if app changed
                 if old_uuid != new_uuid {
                     self.tty_input_interval = None;
+                    
+                    // Hide the old app's INT10H canvas if it exists
+                    if let Some(old_id) = old_uuid {
+                        let hide_canvas_script = format!(r#"
+                            const oldContainer = document.getElementById('int10h-container-{}');
+                            if (oldContainer) {{
+                                oldContainer.style.display = 'none';
+                            }}
+                        "#, old_id);
+                        let _ = eval(&hide_canvas_script);
+                    }
                 }
                 
                 self.current_app = new_app;

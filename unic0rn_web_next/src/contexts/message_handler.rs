@@ -59,6 +59,14 @@ pub fn handle_server_message(
         }
         ServerMessage::AppStopped { uuid, reason } => {
             gloo::console::log!("App stopped:", uuid.to_string());
+            
+            // Hide INT10H canvas when app stops
+            hide_app_canvas(uuid);
+            
+            // Clear INT10H mode and buffer for this app
+            INT10H_MODE.lock().unwrap().remove(&uuid);
+            INT10H_BUFFER.lock().unwrap().remove(&uuid);
+            
             // Update app status based on stop reason
             let status = match reason {
                 crate::types::StopReason::UserRequested => crate::types::AppStatus::Stopped,
@@ -399,6 +407,16 @@ fn parse_int10h_sequences(input: &str, uuid: &Uuid) -> (String, Vec<CanvasComman
     (output, commands)
 }
 
+fn hide_app_canvas(uuid: Uuid) {
+    let window = web_sys::window().unwrap();
+    let document = window.document().unwrap();
+    let container_id = format!("int10h-container-{}", uuid);
+    
+    if let Some(container) = document.get_element_by_id(&container_id) {
+        let _ = container.set_attribute("style", "display: none;");
+    }
+}
+
 fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
     
     // Get canvas element with app-specific ID
@@ -413,6 +431,8 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
         }
         CanvasCommand::ExitGraphicsMode => {
             // Graphics mode already cleared by parser
+            // Hide canvas when exiting graphics mode
+            hide_app_canvas(uuid);
         }
         CanvasCommand::ShowCanvas => {
             if let Some(container) = document.get_element_by_id(&container_id) {
