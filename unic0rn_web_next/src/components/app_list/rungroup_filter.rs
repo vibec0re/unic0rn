@@ -1,11 +1,18 @@
 use yew::prelude::*;
 use crate::types::RunGroupInfo;
 
-#[derive(Properties, Clone, PartialEq)]
+#[derive(Properties, Clone)]
 pub struct RunGroupFilterProps {
     pub groups: Vec<RunGroupInfo>,
     pub active_group: Option<String>,
     pub on_select: Callback<Option<String>>,
+}
+
+impl PartialEq for RunGroupFilterProps {
+    fn eq(&self, other: &Self) -> bool {
+        self.groups.len() == other.groups.len() &&
+        self.active_group == other.active_group
+    }
 }
 
 #[function_component(RunGroupFilter)]

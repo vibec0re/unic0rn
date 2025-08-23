@@ -99,6 +99,7 @@ impl TerminalService {
     }
     
     pub fn write_output(data: &[u8]) {
+        use base64::Engine;
         let encoded = base64::engine::general_purpose::STANDARD.encode(data);
         let write_script = format!(
             r#"

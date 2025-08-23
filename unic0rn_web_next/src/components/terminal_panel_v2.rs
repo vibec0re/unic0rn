@@ -1,7 +1,8 @@
 use yew::prelude::*;
 use uuid::Uuid;
 use crate::types::AppInfo;
-use crate::contexts::{use_websocket, use_app_context, ClientMessage};
+use crate::contexts::{use_websocket, use_app_context};
+use crate::types::ClientMessage;
 use crate::components::terminal::{TerminalHeader, TerminalContainer, TerminalService};
 use crate::components::canvas_overlay::CanvasOverlay;
 
@@ -85,7 +86,10 @@ impl Component for TerminalPanelV2 {
                 <div class="terminal-container">
                     <TerminalContainer id="terminal-container" />
                 </div>
-                <CanvasOverlay />
+                <CanvasOverlay 
+                    visible={false}
+                    canvas_id={"int10h-canvas".to_string()}
+                />
             </div>
         }
     }

@@ -1,14 +1,21 @@
 use yew::prelude::*;
-use uuid::Uuid;
-use crate::types::{AppInfo, AppStatus, AppMetrics};
-use std::collections::HashMap;
+use crate::types::{AppInfo, AppStatus};
+use unic0rn_data::ResourceStats as AppMetrics;
 
-#[derive(Properties, Clone, PartialEq)]
+#[derive(Properties, Clone)]
 pub struct AppSummaryProps {
     pub app: AppInfo,
     pub metrics: Option<AppMetrics>,
     pub file_count: usize,
     pub total_file_size: u64,
+}
+
+impl PartialEq for AppSummaryProps {
+    fn eq(&self, other: &Self) -> bool {
+        self.app.metadata.uuid == other.app.metadata.uuid &&
+        self.file_count == other.file_count &&
+        self.total_file_size == other.total_file_size
+    }
 }
 
 #[function_component(AppSummary)]
