@@ -7,7 +7,6 @@ mod router;
 mod components;
 mod contexts;
 mod pages;
-mod types;
 
 use app::App;
 

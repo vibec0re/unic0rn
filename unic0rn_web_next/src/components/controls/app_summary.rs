@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use crate::types::{AppInfo, AppStatus};
+use unic0rn_data::{AppInfo, AppStatus};
 use unic0rn_data::ResourceStats as AppMetrics;
 
 #[derive(Properties, Clone)]

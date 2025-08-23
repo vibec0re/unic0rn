@@ -1,7 +1,7 @@
 use yew::prelude::*;
 use web_sys::{WebSocket, BinaryType};
 use wasm_bindgen::{JsCast, closure::Closure};
-use crate::types::{ClientMessage, ServerMessage};
+use unic0rn_data::{ClientMessage, ServerMessage};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WebSocketState {

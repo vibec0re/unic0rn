@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use uuid::Uuid;
-use crate::types::{AppInfo, AppStatus};
+use unic0rn_data::{AppInfo, AppStatus};
 use unic0rn_data::ResourceStats as AppMetrics;
 
 #[derive(Properties, Clone)]
@@ -57,7 +57,7 @@ pub fn app_card_item(props: &AppCardItemProps) -> Html {
                 <div class="app-card-info">
                     <div class={if props.is_selected { "app-card-name selected" } else { "app-card-name" }}>
                         {&props.app.metadata.about.name}
-                        {if matches!(props.app.metadata.runtime_type, crate::types::RuntimeType::PythonScript) {
+                        {if matches!(props.app.metadata.runtime_type, unic0rn_data::RuntimeType::PythonScript) {
                             html! { <span class="app-card-python-icon">{"🐍"}</span> }
                         } else {
                             html! {}

@@ -12,7 +12,7 @@ pub fn rungroup_status() -> Html {
                 .filter(|a| &a.metadata.run_group == group_name)
                 .count();
             let running_in_group = app_ctx.apps.iter()
-                .filter(|a| &a.metadata.run_group == group_name && matches!(a.status, crate::types::AppStatus::Running{..}))
+                .filter(|a| &a.metadata.run_group == group_name && matches!(a.status, unic0rn_data::AppStatus::Running{..}))
                 .count();
             
             if let Some(max) = group.max_parallel {

@@ -2,7 +2,7 @@ use yew::prelude::*;
 use yew_router::prelude::*;
 use crate::router::Route;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
-use crate::types::{AppStatus, ClientMessage};
+use unic0rn_data::{AppStatus, ClientMessage};
 use crate::components::UploadModal;
 
 #[function_component(AppList)]
@@ -153,7 +153,7 @@ pub fn app_list() -> Html {
                                 <div class="app-card-info">
                                     <div class={if is_selected { "app-card-name selected" } else { "app-card-name" }}>
                                         {&app.metadata.about.name}
-                                        {if matches!(app.metadata.runtime_type, crate::types::RuntimeType::PythonScript) {
+                                        {if matches!(app.metadata.runtime_type, unic0rn_data::RuntimeType::PythonScript) {
                                             html! { <span class="app-card-python-icon">{"🐍"}</span> }
                                         } else {
                                             html! {}

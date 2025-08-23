@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use crate::types::{AppInfo, AppStatus, RuntimeType};
+use unic0rn_data::{AppInfo, AppStatus, RuntimeType};
 use crate::contexts::use_app_context;
 
 #[derive(Properties, Clone)]

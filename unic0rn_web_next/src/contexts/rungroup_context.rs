@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use std::collections::HashMap;
-use crate::types::RunGroupInfo;
+use unic0rn_data::RunGroupInfo;
 
 #[derive(Clone, Debug)]
 pub struct RunGroupState {

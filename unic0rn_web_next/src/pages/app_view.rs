@@ -47,10 +47,10 @@ pub fn app_view(props: &AppViewProps) -> Html {
         move |connected| {
             if *connected {
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                    crate::types::ClientMessage::ListApps
+                    unic0rn_data::ClientMessage::ListApps
                 ));
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                    crate::types::ClientMessage::ListRunGroups
+                    unic0rn_data::ClientMessage::ListRunGroups
                 ));
             }
             || {}
@@ -63,7 +63,7 @@ pub fn app_view(props: &AppViewProps) -> Html {
         move |selected| {
             if let Some(uuid) = selected {
                 ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                    crate::types::ClientMessage::ListFiles { uuid: *uuid, path: "/".to_string() }
+                    unic0rn_data::ClientMessage::ListFiles { uuid: *uuid, path: "/".to_string() }
                 ));
             }
             || {}

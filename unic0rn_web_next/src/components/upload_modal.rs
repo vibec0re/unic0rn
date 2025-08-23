@@ -2,7 +2,7 @@ use yew::prelude::*;
 use web_sys::{DragEvent, FileReader};
 use wasm_bindgen::{JsCast, closure::Closure};
 use crate::contexts::{use_websocket, use_app_context, use_rungroup_context};
-use crate::types::ClientMessage;
+use unic0rn_data::ClientMessage;
 
 #[derive(Properties, PartialEq)]
 pub struct UploadModalProps {
@@ -113,9 +113,9 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                         // For WASM, we need to create metadata
                                         // The server will handle extracting metadata from the WASM
                                         // For now, send with minimal metadata
-                                        let meta = crate::types::AppMetadata {
+                                        let meta = unic0rn_data::AppMetadata {
                                             uuid: uuid::Uuid::new_v4(),
-                                            about: crate::types::AppAbout {
+                                            about: unic0rn_data::AppAbout {
                                                 name: file_name.replace(".wasm", ""),
                                                 version: "1.0.0".to_string(),
                                                 author: "User".to_string(),
@@ -124,13 +124,13 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                             },
                                             created_at: chrono::Utc::now(),
                                             updated_at: chrono::Utc::now(),
-                                            runtime: crate::types::RuntimeConfig {
+                                            runtime: unic0rn_data::RuntimeConfig {
                                                 memory_limit: "100MB".to_string(),
                                                 timeout_seconds: 300,
                                                 capabilities: vec![],
                                                 auto_restart: false,
                                             },
-                                            runtime_type: crate::types::RuntimeType::WasmComponent,
+                                            runtime_type: unic0rn_data::RuntimeType::WasmComponent,
                                             script_name: None,
                                             run_group: {
                                                 // Get current active RunGroup
@@ -232,9 +232,9 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                     ));
                                 } else {
                                     // For WASM, need full metadata
-                                    let meta = crate::types::AppMetadata {
+                                    let meta = unic0rn_data::AppMetadata {
                                         uuid: uuid::Uuid::new_v4(),
-                                        about: crate::types::AppAbout {
+                                        about: unic0rn_data::AppAbout {
                                             name: file_name.replace(".wasm", ""),
                                             version: "1.0.0".to_string(),
                                             author: "User".to_string(),
@@ -243,13 +243,13 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                         },
                                         created_at: chrono::Utc::now(),
                                         updated_at: chrono::Utc::now(),
-                                        runtime: crate::types::RuntimeConfig {
+                                        runtime: unic0rn_data::RuntimeConfig {
                                             memory_limit: "100MB".to_string(),
                                             timeout_seconds: 300,
                                             capabilities: vec![],
                                             auto_restart: false,
                                         },
-                                        runtime_type: crate::types::RuntimeType::WasmComponent,
+                                        runtime_type: unic0rn_data::RuntimeType::WasmComponent,
                                         script_name: None,
                                         run_group: {
                                             if let Some(selected) = &rungroup_ctx.selected_group {

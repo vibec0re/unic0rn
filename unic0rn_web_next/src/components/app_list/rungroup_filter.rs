@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use crate::types::RunGroupInfo;
+use unic0rn_data::RunGroupInfo;
 
 #[derive(Properties, Clone)]
 pub struct RunGroupFilterProps {

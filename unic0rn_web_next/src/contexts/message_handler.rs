@@ -1,4 +1,4 @@
-use crate::types::ServerMessage;
+use unic0rn_data::ServerMessage;
 use crate::contexts::{AppAction, TerminalAction, RunGroupAction};
 use wasm_bindgen::prelude::*;
 use base64::Engine;
@@ -49,13 +49,13 @@ pub fn handle_server_message(
         ServerMessage::AppStarted { uuid, pid } => {
             gloo::console::log!("App started:", uuid.to_string(), "PID:", pid);
             // Update app status to Running
-            app_dispatch(AppAction::UpdateAppStatus(uuid, crate::types::AppStatus::Running { 
+            app_dispatch(AppAction::UpdateAppStatus(uuid, unic0rn_data::AppStatus::Running { 
                 pid,
                 started_at: chrono::Utc::now(),
             }));
             // Request fresh app list to ensure we have latest state
             // This is a temporary workaround - ideally server would send full AppInfo
-            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(unic0rn_data::ClientMessage::ListApps));
         }
         ServerMessage::AppStopped { uuid, reason } => {
             gloo::console::log!("🛑 App stopped:", uuid.to_string(), format!("{:?}", reason));
@@ -69,12 +69,12 @@ pub fn handle_server_message(
             
             // Update app status based on stop reason
             let status = match reason {
-                crate::types::StopReason::UserRequested => crate::types::AppStatus::Stopped,
-                crate::types::StopReason::Crashed(error) => crate::types::AppStatus::Crashed { 
+                unic0rn_data::StopReason::UserRequested => unic0rn_data::AppStatus::Stopped,
+                unic0rn_data::StopReason::Crashed(error) => unic0rn_data::AppStatus::Crashed { 
                     error,
                     crashed_at: chrono::Utc::now(),
                 },
-                _ => crate::types::AppStatus::Stopped,
+                _ => unic0rn_data::AppStatus::Stopped,
             };
             
             // Update the local app status immediately
@@ -82,7 +82,7 @@ pub fn handle_server_message(
             
             // Then request fresh app list from server
             // The server should now have the correct stopped status
-            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(unic0rn_data::ClientMessage::ListApps));
         }
         ServerMessage::StdioOutput { uuid, data, .. } => {
             // StdioOutput received
@@ -120,7 +120,7 @@ pub fn handle_server_message(
             
             // Request fresh app list
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                crate::types::ClientMessage::ListApps
+                unic0rn_data::ClientMessage::ListApps
             ));
             
             // Select the app
@@ -176,28 +176,28 @@ pub fn handle_server_message(
             gloo::console::log!(format!("✅ File uploaded: {} for app {}", &filename, uuid));
             // Request updated file list
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+                unic0rn_data::ClientMessage::ListFiles { uuid, path: "/".to_string() }
             ));
         }
         ServerMessage::FileDeleted { uuid, filename } => {
             gloo::console::log!(format!("🗑️ File deleted: {} for app {}", &filename, uuid));
             // Request updated file list
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+                unic0rn_data::ClientMessage::ListFiles { uuid, path: "/".to_string() }
             ));
         }
         ServerMessage::DirCreated { uuid, path } => {
             gloo::console::log!(format!("📁 Directory created: {} for app {}", &path, uuid));
             // Request updated file list
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+                unic0rn_data::ClientMessage::ListFiles { uuid, path: "/".to_string() }
             ));
         }
         ServerMessage::DirDeleted { uuid, path } => {
             gloo::console::log!(format!("🗑️ Directory deleted: {} for app {}", &path, uuid));
             // Request updated file list
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                crate::types::ClientMessage::ListFiles { uuid, path: "/".to_string() }
+                unic0rn_data::ClientMessage::ListFiles { uuid, path: "/".to_string() }
             ));
         }
         ServerMessage::TTYAttached { uuid } => {

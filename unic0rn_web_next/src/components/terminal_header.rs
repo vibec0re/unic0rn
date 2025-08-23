@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use crate::types::AppInfo;
+use unic0rn_data::AppInfo;
 
 #[derive(Properties, Clone)]
 pub struct TerminalHeaderProps {

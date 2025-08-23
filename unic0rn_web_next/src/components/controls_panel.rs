@@ -1,7 +1,7 @@
 use yew::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::FileReader;
-use crate::types::{AppInfo, AppStatus, ClientMessage, RuntimeType};
+use unic0rn_data::{AppInfo, AppStatus, ClientMessage, RuntimeType};
 use crate::contexts::{use_websocket, use_app_context, use_rungroup_context};
 use crate::components::FileManager;
 
@@ -17,7 +17,7 @@ impl PartialEq for ControlsPanelProps {
             (None, None) => true,
             (Some(a), Some(b)) => {
                 a.metadata.uuid == b.metadata.uuid 
-                && matches!(&a.status, crate::types::AppStatus::Running { .. }) == matches!(&b.status, crate::types::AppStatus::Running { .. })
+                && matches!(&a.status, unic0rn_data::AppStatus::Running { .. }) == matches!(&b.status, unic0rn_data::AppStatus::Running { .. })
             },
             _ => false,
         }

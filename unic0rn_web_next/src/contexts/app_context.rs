@@ -1,7 +1,7 @@
 use yew::prelude::*;
 use std::collections::HashMap;
 use uuid::Uuid;
-use crate::types::{AppInfo, ResourceStats};
+use unic0rn_data::{AppInfo, ResourceStats};
 
 #[derive(Clone, Debug)]
 pub struct AppState {
@@ -9,7 +9,7 @@ pub struct AppState {
     pub selected_app: Option<Uuid>,
     pub terminal_outputs: HashMap<Uuid, Vec<String>>,
     pub metrics: HashMap<Uuid, ResourceStats>,
-    pub app_files: HashMap<Uuid, Vec<crate::types::FileInfo>>,
+    pub app_files: HashMap<Uuid, Vec<unic0rn_data::FileInfo>>,
     pub file_viewer: Option<(String, Vec<u8>)>, // (filename, content)
     pub error_message: Option<String>,
     pub pending_download: Option<(Uuid, String)>, // Track file being downloaded
@@ -43,13 +43,13 @@ pub enum AppAction {
     SetApps(Vec<AppInfo>),
     AddApp(AppInfo),
     UpdateApp(AppInfo),
-    UpdateAppStatus(Uuid, crate::types::AppStatus),
+    UpdateAppStatus(Uuid, unic0rn_data::AppStatus),
     RemoveApp(Uuid),
     SelectApp(Option<Uuid>),
     AppendOutput(Uuid, String),
     ClearOutput(Uuid),
     UpdateMetrics(Uuid, ResourceStats),
-    SetAppFiles(Uuid, Vec<crate::types::FileInfo>),
+    SetAppFiles(Uuid, Vec<unic0rn_data::FileInfo>),
     ShowFileViewer(String, Vec<u8>),
     CloseFileViewer,
     SetError(String),
@@ -74,9 +74,9 @@ impl Reducible for AppState {
                     if let Some(existing) = state.apps.iter().find(|a| a.metadata.uuid == app.metadata.uuid) {
                         // If the existing app is marked as Stopped or Crashed locally, preserve that
                         match &existing.status {
-                            crate::types::AppStatus::Stopped | crate::types::AppStatus::Crashed { .. } => {
+                            unic0rn_data::AppStatus::Stopped | unic0rn_data::AppStatus::Crashed { .. } => {
                                 // Keep the local stopped/crashed status if server still thinks it's running
-                                if matches!(app.status, crate::types::AppStatus::Running { .. }) {
+                                if matches!(app.status, unic0rn_data::AppStatus::Running { .. }) {
                                     gloo::console::log!("Preserving local stopped status for", app.metadata.uuid.to_string());
                                     app.status = existing.status.clone();
                                 }

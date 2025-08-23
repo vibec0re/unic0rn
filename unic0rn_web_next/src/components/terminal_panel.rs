@@ -1,7 +1,7 @@
 use yew::prelude::*;
 use wasm_bindgen::prelude::*;
 use uuid::Uuid;
-use crate::types::{AppInfo, ClientMessage};
+use unic0rn_data::{AppInfo, ClientMessage};
 use crate::contexts::{WebSocketContext, AppContext, TerminalContext};
 use base64::Engine;
 
