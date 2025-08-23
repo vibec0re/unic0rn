@@ -6,12 +6,8 @@ mod app;
 mod router;
 mod components;
 mod contexts;
-mod hooks;
-mod layouts;
 mod pages;
-mod services;
 mod types;
-mod utils;
 
 use app::App;
 
