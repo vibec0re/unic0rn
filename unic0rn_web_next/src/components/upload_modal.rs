@@ -296,8 +296,8 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                 class="modal-content cyber-panel"
                 onclick={Callback::from(|e: MouseEvent| e.stop_propagation())}
             >
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h2 style="color: var(--cyber-cyan); font-size: 1.5rem; font-weight: 800;">
+                <div class="upload-modal-header">
+                    <h2 class="upload-modal-title">
                         {if props.updating_app.is_some() {
                             "[UPDATE APP]"
                         } else {
@@ -305,12 +305,11 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                         }}
                     </h2>
                     <button 
-                        class="cyber-btn danger"
+                        class="cyber-btn danger upload-modal-close-btn"
                         onclick={Callback::from({
                             let on_close = props.on_close.clone();
                             move |_: MouseEvent| on_close.emit(())
                         })}
-                        style="padding: 0.25rem 0.5rem;"
                     >
                         {"[×]"}
                     </button>
@@ -318,18 +317,10 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                 
                 {if *is_uploading {
                     html! {
-                        <div style="padding: 3rem; text-align: center;">
-                            <div class="spinner" style="
-                                width: 50px;
-                                height: 50px;
-                                border: 3px solid var(--grid-lines);
-                                border-top: 3px solid var(--cyber-cyan);
-                                border-radius: 50%;
-                                animation: spin 1s linear infinite;
-                                margin: 0 auto 1rem;
-                            "></div>
-                            <p style="color: var(--cyber-cyan); font-weight: 600;">{"UPLOADING..."}</p>
-                            <p style="color: var(--text-muted); font-size: 0.875rem;">{"Processing your app"}</p>
+                        <div class="upload-modal-loading">
+                            <div class="upload-modal-spinner"></div>
+                            <p class="upload-modal-loading-text">{"UPLOADING..."}</p>
+                            <p class="upload-modal-loading-subtext">{"Processing your app"}</p>
                         </div>
                     }
                 } else {
@@ -343,14 +334,14 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                             ondragleave={on_drag_leave}
                             ondrop={on_drop}
                         >
-                            <div style="text-align: center;">
-                                <div style="font-size: 3rem; margin-bottom: 1rem;">
+                            <div class="upload-modal-dropzone-content">
+                                <div class="upload-modal-dropzone-icon">
                                     {"📦"}
                                 </div>
-                                <div style="color: var(--cyber-cyan); font-size: 1.2rem; margin-bottom: 0.5rem;">
+                                <div class="upload-modal-dropzone-text">
                                     {"DROP WASM/PYTHON FILES HERE"}
                                 </div>
-                                <div style="color: var(--text-muted); font-size: 0.875rem;">
+                                <div class="upload-modal-dropzone-subtext">
                                     {"Accepted: .wasm, .py"}
                                 </div>
                             </div>
@@ -358,13 +349,13 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                     }
                 }}
                 
-                <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--grid-lines); text-align: center;">
-                    <label class="cyber-btn primary" style="cursor: pointer;">
+                <div class="upload-modal-footer">
+                    <label class="cyber-btn primary upload-modal-file-label">
                         {"[BROWSE FILES]"}
                         <input 
                             type="file" 
                             accept=".wasm,.py"
-                            style="display: none;"
+                            class="upload-modal-file-input"
                             onchange={on_file_select}
                         />
                     </label>

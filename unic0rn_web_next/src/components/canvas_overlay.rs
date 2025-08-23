@@ -108,17 +108,20 @@ impl Component for CanvasOverlay {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
-        let display = if ctx.props().visible { "block" } else { "none" };
+        let container_class = if ctx.props().visible { 
+            "canvas-overlay-container canvas-overlay-visible" 
+        } else { 
+            "canvas-overlay-container" 
+        };
         
         html! {
-            <div class="canvas-overlay-container" style={format!("display: {};", display)}>
+            <div class={container_class}>
                 <canvas
                     ref={self.canvas_ref.clone()}
                     id={ctx.props().canvas_id.clone()}
-                    class="int10h-canvas"
+                    class="int10h-canvas canvas-overlay-canvas"
                     width="640"
                     height="480"
-                    style="image-rendering: pixelated; image-rendering: crisp-edges;"
                 />
                 <div class="canvas-scanlines" />
                 <div class="canvas-glow" />

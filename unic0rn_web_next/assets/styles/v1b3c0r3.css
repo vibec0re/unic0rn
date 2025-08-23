@@ -359,6 +359,10 @@ input:focus, select:focus, textarea:focus {
     mix-blend-mode: screen;
 }
 
+.terminal-eff {
+    height: 100%;
+}
+
 /* NEON GRID OVERLAY - VIBEC0RE STYLE */
 .terminal-eff::before {
     content: "";

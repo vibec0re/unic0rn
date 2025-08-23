@@ -3,13 +3,13 @@ use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppA
 use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal};
 
 #[derive(Properties, PartialEq)]
-pub struct DashboardProps {
+pub struct AppViewProps {
     #[prop_or_default]
     pub app_id: Option<String>,
 }
 
-#[function_component(Dashboard)]
-pub fn dashboard(props: &DashboardProps) -> Html {
+#[function_component(AppView)]
+pub fn app_view(props: &AppViewProps) -> Html {
     let app_ctx = use_app_context();
     let ws_ctx = use_websocket();
     let rungroup_ctx = use_rungroup_context();
@@ -81,25 +81,25 @@ pub fn dashboard(props: &DashboardProps) -> Html {
     html! {
         <div class="d-flex flex-column vh-100 bg-dark text-light overflow-hidden">
             // Top Bar - V1B3C0R3 Header
-            <nav style="background: linear-gradient(90deg, rgba(255, 0, 127, 0.15), rgba(157, 0, 255, 0.12), rgba(0, 255, 255, 0.08)); border-bottom: 1px solid rgba(255, 0, 127, 0.3); padding: 0.5rem 1rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div style="display: flex; align-items: center; gap: 1rem;">
-                        <span style="font-size: 1.25rem; font-weight: 800; color: var(--cyber-pink); text-shadow: 0 0 5px var(--cyber-pink), 0 0 10px rgba(255, 0, 127, 0.5), 0 0 15px rgba(255, 0, 127, 0.3); letter-spacing: 0.1em;">
+            <nav class="app-view-nav">
+                <div class="app-view-nav-content">
+                    <div class="app-view-nav-left">
+                        <span class="app-view-title">
                             {"⟪ UN1C0RN_v4.2.0 ⟫"}
                         </span>
-                        <span style="color: var(--matrix-green); text-shadow: 0 0 3px var(--matrix-green); font-size: 0.75rem;">
+                        <span class="app-view-version">
                             {"█████████████████"}
                         </span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 1rem;">
-                        <span style="color: var(--matrix-green); font-size: 0.8rem; text-shadow: 0 0 2px var(--matrix-green);">
+                    <div class="app-view-nav-right">
+                        <span class="app-view-app-count">
                             {"⟦SYSTEM::ONLINE⟧"}
                         </span>
-                        <span style="font-size: 0.8rem;">
+                        <span class="app-view-connection-status">
                             {if ws_ctx.connected { 
-                                html! { <span style="color: var(--cyber-cyan); text-shadow: 0 0 3px var(--cyber-cyan);">{"⚡CONNECTED"}</span> }
+                                html! { <span class="status-connected">{"⚡CONNECTED"}</span> }
                             } else { 
-                                html! { <span style="color: var(--warning-amber); text-shadow: 0 0 3px var(--warning-amber);">{"⚠ OFFLINE"}</span> }
+                                html! { <span class="status-offline">{"⚠ OFFLINE"}</span> }
                             }}
                         </span>
                     </div>
@@ -121,15 +121,15 @@ pub fn dashboard(props: &DashboardProps) -> Html {
             // Bottom Bar - Bootstrap Footer
             <footer class="navbar navbar-dark bg-black border-top border-secondary py-1">
                 <div class="container-fluid justify-content-center">
-                    <div class="d-flex align-items-center gap-3" style="color: var(--matrix-green); font-weight: 500; font-size: 0.75rem;">
-                        <span style="color: var(--cyber-cyan);">{"VIBEC0RE::ENGAGED"}</span>
-                        <span class="text-danger">{"│"}</span>
-                        <span style="color: var(--matrix-green);">{"SHIP > PLAN"}</span>
-                        <span class="text-info">{"│"}</span>
-                        <span style="color: var(--warning-amber);">{"CODE::CHEAP"}</span>
-                        <span class="text-success">{"│"}</span>
-                        <span style="color: var(--cyber-pink);">{"IDEAS::EXPENSIVE"}</span>
-                        <span class="text-warning">{"│"}</span>
+                    <div class="app-view-mottos">
+                        <span class="motto-vibec0re">{"VIBEC0RE::ENGAGED"}</span>
+                        <span class="motto-separator">{"│"}</span>
+                        <span class="motto-ship">{"SHIP > PLAN"}</span>
+                        <span class="motto-separator">{"│"}</span>
+                        <span class="motto-code">{"CODE::CHEAP"}</span>
+                        <span class="motto-separator">{"│"}</span>
+                        <span class="motto-ideas">{"IDEAS::EXPENSIVE"}</span>
+                        <span class="motto-separator">{"│"}</span>
                 {if let Some(group_name) = &rungroup_ctx.selected_group {
                     if let Some(group) = rungroup_ctx.groups.iter().find(|g| &g.name == group_name) {
                         let apps_in_group = app_ctx.apps.iter()
@@ -142,10 +142,10 @@ pub fn dashboard(props: &DashboardProps) -> Html {
                         if let Some(max) = group.max_parallel {
                             html! {
                                 <>
-                                    <span style="color: var(--cyber-cyan);">
+                                    <span class="motto-vibec0re">
                                         {format!("[RUNNING {}/{}, MAX: {}]", running_in_group, apps_in_group, max)}
                                     </span>
-                                    <span style="color: var(--warning-amber);">{"│"}</span>
+                                    <span class="motto-separator">{"│"}</span>
                                 </>
                             }
                         } else {
@@ -157,7 +157,7 @@ pub fn dashboard(props: &DashboardProps) -> Html {
                 } else {
                     html! {}
                 }}
-                        <span style="color: var(--matrix-green);">{"v4.2.0"}</span>
+                        <span class="motto-version">{"v4.2.0"}</span>
                     </div>
                 </div>
             </footer>

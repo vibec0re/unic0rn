@@ -58,7 +58,7 @@ pub fn header(props: &HeaderProps) -> Html {
                 <button 
                     class="cyber-btn"
                     onclick={Callback::from(move |_| {
-                        navigator.push(&Route::Settings);
+                        navigator.push(&Route::Dashboard);  // Just stay on main view
                     })}
                 >
                     {"⚙️"}

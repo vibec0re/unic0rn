@@ -1,7 +1,7 @@
 use yew::prelude::*;
 use yew_router::prelude::*;
 
-use crate::pages::{Dashboard, AppDetail, TerminalView, Settings, NotFound};
+use crate::pages::AppView;
 
 #[derive(Clone, Routable, PartialEq)]
 pub enum Route {
@@ -11,15 +11,6 @@ pub enum Route {
     #[at("/app/:id")]
     AppDetail { id: String },
     
-    #[at("/terminal")]
-    TerminalFullscreen,
-    
-    #[at("/terminal/:id")]
-    AppTerminal { id: String },
-    
-    #[at("/settings")]
-    Settings,
-    
     #[not_found]
     #[at("/404")]
     NotFound,
@@ -27,11 +18,8 @@ pub enum Route {
 
 pub fn switch(route: Route) -> Html {
     match route {
-        Route::Dashboard => html! { <Dashboard /> },
-        Route::AppDetail { id } => html! { <Dashboard app_id={Some(id)} /> },
-        Route::TerminalFullscreen => html! { <TerminalView /> },
-        Route::AppTerminal { id } => html! { <TerminalView app_id={id} /> },
-        Route::Settings => html! { <Settings /> },
-        Route::NotFound => html! { <NotFound /> },
+        Route::Dashboard => html! { <AppView /> },
+        Route::AppDetail { id } => html! { <AppView app_id={Some(id)} /> },
+        Route::NotFound => html! { <AppView /> },
     }
 }

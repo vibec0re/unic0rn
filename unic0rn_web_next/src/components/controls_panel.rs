@@ -264,7 +264,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 } else {
                                     html! {}
                                 }}
-                                <div style="margin-top: 0.25rem;">
+                                <div class="controls-metric-row">
                                     {{
                                         let files = app_ctx.app_files.get(&uuid);
                                         let file_count = files.map(|f| f.len()).unwrap_or(0);

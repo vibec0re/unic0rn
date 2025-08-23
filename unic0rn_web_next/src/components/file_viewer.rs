@@ -29,30 +29,28 @@ pub fn file_viewer(props: &FileViewerProps) -> Html {
             onclick={on_backdrop_click}
         >
             <div 
-                class="modal-content cyber-panel"
-                style="max-width: 800px; width: 90%; max-height: 80vh; display: flex; flex-direction: column;"
+                class="modal-content cyber-panel file-viewer-modal"
                 onclick={Callback::from(|e: MouseEvent| e.stop_propagation())}
             >
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--grid-lines);">
-                    <h2 style="color: var(--cyber-cyan); font-size: 1.2rem; font-weight: 600;">
+                <div class="file-viewer-header">
+                    <h2 class="file-viewer-title">
                         {format!("📄 {}", &props.filename)}
                     </h2>
                     <button 
-                        class="cyber-btn danger"
+                        class="cyber-btn danger file-viewer-close-btn"
                         onclick={Callback::from({
                             let on_close = props.on_close.clone();
                             move |_: MouseEvent| on_close.emit(())
                         })}
-                        style="padding: 0.25rem 0.5rem;"
                     >
                         {"[×]"}
                     </button>
                 </div>
                 
-                <div style="flex: 1; overflow: auto; padding: 1rem; background: var(--void-black); font-family: monospace; font-size: 0.875rem;">
+                <div class="file-viewer-content">
                     {if lines.len() > 1000 {
                         html! {
-                            <div style="color: var(--warning-amber); margin-bottom: 1rem;">
+                            <div class="file-viewer-error">
                                 {format!("⚠ Large file ({} lines) - showing first 1000 lines", lines.len())}
                             </div>
                         }
@@ -60,14 +58,14 @@ pub fn file_viewer(props: &FileViewerProps) -> Html {
                         html! {}
                     }}
                     
-                    <pre style="margin: 0; color: var(--text-primary);">
+                    <pre class="file-viewer-code">
                         {lines.iter().take(1000).enumerate().map(|(i, line)| {
                             html! {
-                                <div style="display: flex;">
-                                    <span style="color: var(--text-muted); margin-right: 1rem; min-width: 3rem; text-align: right;">
+                                <div class="file-viewer-line">
+                                    <span class="file-viewer-line-number">
                                         {i + 1}
                                     </span>
-                                    <span style="flex: 1; white-space: pre-wrap; word-break: break-all;">
+                                    <span class="file-viewer-line-content">
                                         {line}
                                     </span>
                                 </div>
@@ -76,8 +74,8 @@ pub fn file_viewer(props: &FileViewerProps) -> Html {
                     </pre>
                 </div>
                 
-                <div style="padding: 1rem; border-top: 1px solid var(--grid-lines); display: flex; justify-content: space-between; align-items: center;">
-                    <span style="color: var(--text-muted); font-size: 0.75rem;">
+                <div class="file-viewer-footer">
+                    <span class="file-viewer-info">
                         {format!("{} bytes | {} lines", props.content.len(), lines.len())}
                     </span>
                     <button

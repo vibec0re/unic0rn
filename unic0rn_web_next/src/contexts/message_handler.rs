@@ -116,8 +116,20 @@ pub fn handle_server_message(
             }
         }
         ServerMessage::AppAdded { uuid } => {
-            gloo::console::log!("App added:", uuid.to_string());
-            // Will trigger refresh
+            gloo::console::log!("🚀 App added:", uuid.to_string());
+            
+            // Request fresh app list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                crate::types::ClientMessage::ListApps
+            ));
+            
+            // Select the app
+            app_dispatch(AppAction::SelectApp(Some(uuid)));
+            
+            // Navigate to the app using window.location
+            let nav_uuid = uuid.to_string();
+            let js_code = format!("window.location.href = '/app/{}';", nav_uuid);
+            eval(&js_code);
         }
         ServerMessage::AppUpdated { uuid } => {
             gloo::console::log!("App updated:", uuid.to_string());
