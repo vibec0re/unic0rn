@@ -27,9 +27,10 @@
 }
 
 .terminal-clear-btn {
-    padding: 0.125rem 0.35rem;
-    font-size: 0.7rem;
-    line-height: 1;
+    padding: 0.05rem 0.2rem;
+    font-size: 0.65rem;
+    line-height: 0.9;
+    border-width: 1px;
 }
 
 .terminal-xterm-container {
