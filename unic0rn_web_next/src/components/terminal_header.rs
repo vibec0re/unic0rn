@@ -4,7 +4,6 @@ use crate::types::AppInfo;
 #[derive(Properties, Clone)]
 pub struct TerminalHeaderProps {
     pub app: Option<AppInfo>,
-    pub on_clear: Callback<()>,
 }
 
 impl PartialEq for TerminalHeaderProps {
@@ -19,10 +18,9 @@ impl PartialEq for TerminalHeaderProps {
 
 #[function_component(TerminalHeader)]
 pub fn terminal_header(props: &TerminalHeaderProps) -> Html {
-    let clear_handler = {
-        let on_clear = props.on_clear.clone();
-        Callback::from(move |_: MouseEvent| on_clear.emit(()))
-    };
+    let clear_handler = Callback::from(move |_: MouseEvent| {
+        gloo::console::log!("Clear terminal");
+    });
     
     html! {
         <div class="terminal-panel-header">

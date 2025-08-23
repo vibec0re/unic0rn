@@ -1,11 +1,5 @@
 pub mod common;
 pub mod header;
-pub mod sidebar;
-pub mod terminal_old;
-pub mod file_upload;
-pub mod app_card;
-pub mod metrics;
-pub mod run_groups;
 pub mod status_bar;
 pub mod nav_bar;
 pub mod connection_status;
@@ -20,17 +14,13 @@ pub mod upload_modal;
 pub mod file_viewer;
 pub mod error_modal;
 pub mod file_manager_old;
-pub mod canvas_overlay;
 
 // New modular components
 pub mod terminal;
 pub mod controls;
 pub mod file_manager;
 pub mod app_list;
-pub mod terminal_panel_v2;
-pub mod file_manager_v2;
 
-pub use header::Header;
 pub use status_bar::StatusBar;
 pub use nav_bar::NavBar;
 pub use connection_status::ConnectionStatus;

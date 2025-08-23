@@ -13,8 +13,6 @@ extern "C" {
 
 pub enum Msg {
     InitTerminal,
-    WriteOutput(Vec<u8>),
-    HandleTTYInput,
     ClearTerminal,
     AppChanged(Option<AppInfo>),
     ContextsUpdated,
@@ -43,8 +41,6 @@ pub struct TerminalPanel {
     app_ctx: Option<AppContext>,
     terminal_ctx: Option<TerminalContext>,
     tty_input_interval: Option<gloo::timers::callback::Interval>,
-    canvas_visible: bool,
-    canvas_ref: NodeRef,
 }
 
 impl Component for TerminalPanel {
@@ -64,8 +60,6 @@ impl Component for TerminalPanel {
             app_ctx: None,
             terminal_ctx: None,
             tty_input_interval: None,
-            canvas_visible: false,
-            canvas_ref: NodeRef::default(),
         }
     }
 
