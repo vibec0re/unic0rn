@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
-use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal};
+use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal, NavBar, StatusBar};
 
 #[derive(Properties, PartialEq)]
 pub struct AppViewProps {
@@ -80,31 +80,7 @@ pub fn app_view(props: &AppViewProps) -> Html {
     
     html! {
         <div class="d-flex flex-column vh-100 bg-dark text-light overflow-hidden">
-            // Top Bar - V1B3C0R3 Header
-            <nav class="app-view-nav">
-                <div class="app-view-nav-content">
-                    <div class="app-view-nav-left">
-                        <span class="app-view-title">
-                            {"⟪ UN1C0RN_v4.2.0 ⟫"}
-                        </span>
-                        <span class="app-view-version">
-                            {"█████████████████"}
-                        </span>
-                    </div>
-                    <div class="app-view-nav-right">
-                        <span class="app-view-app-count">
-                            {"⟦SYSTEM::ONLINE⟧"}
-                        </span>
-                        <span class="app-view-connection-status">
-                            {if ws_ctx.connected { 
-                                html! { <span class="status-connected">{"⚡CONNECTED"}</span> }
-                            } else { 
-                                html! { <span class="status-offline">{"⚠ OFFLINE"}</span> }
-                            }}
-                        </span>
-                    </div>
-                </div>
-            </nav>
+            <NavBar />
 
             // Main Layout - Bootstrap Grid
             <div class="flex-grow-1 d-flex overflow-hidden">
@@ -118,49 +94,7 @@ pub fn app_view(props: &AppViewProps) -> Html {
                 <ControlsPanel app={selected_app_for_controls} />
             </div>
 
-            // Bottom Bar - Bootstrap Footer
-            <footer class="navbar navbar-dark bg-black border-top border-secondary py-1">
-                <div class="container-fluid justify-content-center">
-                    <div class="app-view-mottos">
-                        <span class="motto-vibec0re">{"VIBEC0RE::ENGAGED"}</span>
-                        <span class="motto-separator">{"│"}</span>
-                        <span class="motto-ship">{"SHIP > PLAN"}</span>
-                        <span class="motto-separator">{"│"}</span>
-                        <span class="motto-code">{"CODE::CHEAP"}</span>
-                        <span class="motto-separator">{"│"}</span>
-                        <span class="motto-ideas">{"IDEAS::EXPENSIVE"}</span>
-                        <span class="motto-separator">{"│"}</span>
-                {if let Some(group_name) = &rungroup_ctx.selected_group {
-                    if let Some(group) = rungroup_ctx.groups.iter().find(|g| &g.name == group_name) {
-                        let apps_in_group = app_ctx.apps.iter()
-                            .filter(|a| &a.metadata.run_group == group_name)
-                            .count();
-                        let running_in_group = app_ctx.apps.iter()
-                            .filter(|a| &a.metadata.run_group == group_name && matches!(a.status, crate::types::AppStatus::Running{..}))
-                            .count();
-                        
-                        if let Some(max) = group.max_parallel {
-                            html! {
-                                <>
-                                    <span class="motto-vibec0re">
-                                        {format!("[RUNNING {}/{}, MAX: {}]", running_in_group, apps_in_group, max)}
-                                    </span>
-                                    <span class="motto-separator">{"│"}</span>
-                                </>
-                            }
-                        } else {
-                            html! {}
-                        }
-                    } else {
-                        html! {}
-                    }
-                } else {
-                    html! {}
-                }}
-                        <span class="motto-version">{"v4.2.0"}</span>
-                    </div>
-                </div>
-            </footer>
+            <StatusBar />
             
             // File viewer modal
             {if let Some((filename, content)) = &app_ctx.file_viewer {
