@@ -27,6 +27,7 @@ impl Default for RunGroupState {
     }
 }
 
+#[allow(dead_code)]
 pub enum RunGroupAction {
     SetGroups(Vec<RunGroupInfo>),
     SelectGroup(Option<String>),

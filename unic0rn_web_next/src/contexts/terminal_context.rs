@@ -46,6 +46,7 @@ impl PartialEq for TerminalState {
     }
 }
 
+#[allow(dead_code)]
 pub enum TerminalAction {
     CreateTerminal(Uuid),
     RemoveTerminal(Uuid),

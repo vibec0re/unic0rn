@@ -9,6 +9,7 @@ pub struct ThemeState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(dead_code)]
 pub enum ThemeMode {
     V1b3c0r3,    // Default cyber theme
     Matrix,      // Green terminal
@@ -27,6 +28,7 @@ impl Default for ThemeState {
     }
 }
 
+#[allow(dead_code)]
 pub enum ThemeAction {
     SetTheme(ThemeMode),
     ToggleGlow,

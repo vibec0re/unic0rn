@@ -11,8 +11,11 @@ extern "C" {
     fn eval(s: &str) -> JsValue;
 }
 
+#[allow(dead_code)]
 pub enum Msg {
     InitTerminal,
+    WriteOutput(Vec<u8>),
+    HandleTTYInput,
     ClearTerminal,
     AppChanged(Option<AppInfo>),
     ContextsUpdated,

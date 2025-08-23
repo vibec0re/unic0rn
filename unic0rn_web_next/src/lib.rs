@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use wasm_bindgen::prelude::*;
 
 mod app;

@@ -22,6 +22,7 @@ impl Default for WebSocketState {
     }
 }
 
+#[allow(dead_code)]
 pub enum WebSocketAction {
     Connect(String),
     Connected(WebSocket),

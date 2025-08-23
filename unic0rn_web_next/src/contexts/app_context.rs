@@ -38,6 +38,7 @@ impl Default for AppState {
     }
 }
 
+#[allow(dead_code)]
 pub enum AppAction {
     SetApps(Vec<AppInfo>),
     AddApp(AppInfo),
