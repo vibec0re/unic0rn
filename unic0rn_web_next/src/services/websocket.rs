@@ -1,5 +1,5 @@
 use web_sys::WebSocket;
-use crate::types::{ClientMessage, ServerMessage};
+use crate::types::ClientMessage;
 
 pub struct WebSocketService {
     ws: Option<WebSocket>,

@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use web_sys::{DragEvent, File};
+use web_sys::DragEvent;
 
 #[hook]
 pub fn use_file_drop() -> (bool, Callback<DragEvent>, Callback<DragEvent>, Callback<DragEvent>) {

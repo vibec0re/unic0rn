@@ -1,6 +1,5 @@
 use yew::prelude::*;
 use uuid::Uuid;
-use crate::types::AppStatus;
 
 #[derive(Properties, Clone, PartialEq)]
 pub struct AppControlButtonsProps {

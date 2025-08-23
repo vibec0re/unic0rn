@@ -69,7 +69,7 @@ impl Component for TerminalPanel {
         }
     }
 
-    fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
+    fn update(&mut self, _ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::InitTerminal => {
                 gloo::console::log!("📦 Msg::InitTerminal received");

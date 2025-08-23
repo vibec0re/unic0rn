@@ -1,5 +1,5 @@
-use crate::types::{ServerMessage, ClientMessage};
-use crate::contexts::{AppAction, TerminalAction, RunGroupAction, ws_context::WebSocketAction};
+use crate::types::ServerMessage;
+use crate::contexts::{AppAction, TerminalAction, RunGroupAction};
 use wasm_bindgen::prelude::*;
 use base64::Engine;
 use uuid::Uuid;
@@ -492,7 +492,7 @@ fn handle_canvas_command(cmd: &CanvasCommand, uuid: Uuid) {
                 if let Ok(canvas) = canvas.dyn_into::<HtmlCanvasElement>() {
                     if let Ok(Some(ctx)) = canvas.get_context("2d") {
                         if let Ok(ctx) = ctx.dyn_into::<CanvasRenderingContext2d>() {
-                            ctx.set_fill_style(&JsValue::from_str("#0A0A0A"));
+                            ctx.set_fill_style_str("#0A0A0A");
                             ctx.fill_rect(0.0, 0.0, 640.0, 480.0);
                         }
                     }

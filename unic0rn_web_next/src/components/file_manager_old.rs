@@ -2,7 +2,7 @@ use yew::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::FileReader;
 use uuid::Uuid;
-use crate::types::{FileInfo, ClientMessage};
+use crate::types::ClientMessage;
 use crate::contexts::{use_websocket, use_app_context};
 
 #[derive(Properties, Clone, PartialEq)]

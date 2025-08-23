@@ -152,7 +152,7 @@ impl TerminalService {
         }
     }
     
-    pub fn setup_input_handler<F>(uuid: Uuid, mut handler: F) 
+    pub fn setup_input_handler<F>(uuid: Uuid, handler: F) 
     where
         F: FnMut(Vec<u8>) + 'static
     {

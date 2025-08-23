@@ -90,7 +90,7 @@ pub fn update_button(props: &UpdateButtonProps) -> Html {
     use web_sys::FileReader;
     
     let on_update = props.on_update.clone();
-    let uuid = props.uuid;
+    let _uuid = props.uuid;
     
     let onchange = Callback::from(move |e: Event| {
         if let Ok(input) = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>() {

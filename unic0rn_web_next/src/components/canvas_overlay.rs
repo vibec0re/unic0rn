@@ -53,7 +53,7 @@ impl Component for CanvasOverlay {
                             );
                             
                             // Initial clear to black
-                            context.set_fill_style(&JsValue::from_str("#0A0A0A"));
+                            context.set_fill_style_str("#0A0A0A");
                             context.fill_rect(0.0, 0.0, 640.0, 480.0);
                             
                             // Initialize window variables for canvas control
@@ -74,7 +74,7 @@ impl Component for CanvasOverlay {
                 if let Some(ctx) = &self.context {
                     match cmd {
                         CanvasCommand::Clear => {
-                            ctx.set_fill_style(&JsValue::from_str("#0A0A0A"));
+                            ctx.set_fill_style_str("#0A0A0A");
                             ctx.fill_rect(0.0, 0.0, 640.0, 480.0);
                         }
                         CanvasCommand::Blit { x, y, width, height, data } => {

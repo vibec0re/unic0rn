@@ -1,5 +1,4 @@
 use yew::prelude::*;
-use wasm_bindgen::JsCast;
 
 #[derive(Properties, PartialEq)]
 pub struct FileViewerProps {
@@ -82,7 +81,7 @@ pub fn file_viewer(props: &FileViewerProps) -> Html {
                         class="cyber-btn"
                         onclick={{
                             let filename = props.filename.clone();
-                            let content = props.content.clone();
+                            let _content = props.content.clone();
                             Callback::from(move |_| {
                                 gloo::console::log!("Download button clicked for", &filename);
                                 // TODO: Implement download functionality

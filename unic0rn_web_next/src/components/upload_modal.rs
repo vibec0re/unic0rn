@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use web_sys::{DragEvent, File, FileReader};
+use web_sys::{DragEvent, FileReader};
 use wasm_bindgen::{JsCast, closure::Closure};
 use crate::contexts::{use_websocket, use_app_context, use_rungroup_context};
 use crate::types::ClientMessage;

@@ -1,8 +1,6 @@
 use yew::prelude::*;
 use uuid::Uuid;
 use crate::types::AppInfo;
-use crate::contexts::{use_websocket, use_app_context};
-use crate::types::ClientMessage;
 use crate::components::terminal::{TerminalHeader, TerminalContainer, TerminalService};
 use crate::components::canvas_overlay::CanvasOverlay;
 
