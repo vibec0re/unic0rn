@@ -18,7 +18,7 @@
 
 /* === PANEL LAYOUT === */
 .app-list-panel {
-    width: 250px;
+    width: 275px;
     overflow-y: auto;
     background: var(--terminal-gray);
     border-right: 1px solid var(--grid-lines);
@@ -32,7 +32,7 @@
 }
 
 .controls-panel {
-    width: 250px;
+    width: 275px;
     display: flex;
     flex-direction: column;
     border-left: 1px solid var(--grid-lines);
@@ -154,7 +154,7 @@
 @media (max-width: 768px) {
     .app-list-panel,
     .controls-panel {
-        width: 200px;
+        width: 220px;
     }
 }
 
