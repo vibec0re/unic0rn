@@ -58,7 +58,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             ClientMessage::SubscribeToApp { uuid }
                         ));
                         // Auto-attach TTY after starting like original
-                        gloo::console::log!(format!("🔌 Sending AttachTTY for {}", uuid));
+                        // Sending AttachTTY
                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                             ClientMessage::AttachTTY { uuid }
                         ));

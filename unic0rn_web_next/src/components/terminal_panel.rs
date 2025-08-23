@@ -499,7 +499,7 @@ impl TerminalPanel {
             
             // Setup TTY input handling - will be attached to specific app
             term.onData((data) => {
-                console.log('🎹 TTY onData fired! Length:', data.length);
+                // TTY onData fired
                 if (window.currentAppUuid) {
                     window.ttyInput = data;
                     window.ttyInputUuid = window.currentAppUuid;
@@ -604,7 +604,7 @@ impl TerminalPanel {
     
     
     fn setup_tty_input_handler(&mut self, uuid: Uuid, ws_ctx: WebSocketContext) {
-        gloo::console::log!(format!("⚡ Setting up TTY input handler for {}", uuid));
+        // Setting up TTY input handler
         
         // Clear any existing interval
         self.tty_input_interval = None;
@@ -621,7 +621,7 @@ impl TerminalPanel {
                                 if input_uuid_str == uuid.to_string() {
                                     if let Ok(input) = js_sys::Reflect::get(&window, &"ttyInput".into()) {
                                         if let Some(input_str) = input.as_string() {
-                                            gloo::console::log!(format!("📤 Sending TTY input: {:?}", input_str));
+                                            // Sending TTY input
                                             let input_bytes = input_str.as_bytes().to_vec();
                                             ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                 ClientMessage::TTYInput { 

@@ -485,6 +485,7 @@ impl WasmRunner {
                 .map_err(|e| AppError::InvalidWasm(e.to_string()))?;
             info!("✅ Component compiled for app {} in {:.2}s", uuid, compile_start.elapsed().as_secs_f32());
 
+            let running_apps_clone = running_apps.clone();
             tokio::spawn(async move {
                 let result = Self::run_component_app(
                     engine,
@@ -501,6 +502,15 @@ impl WasmRunner {
                     Ok(()) => debug!("Component {} completed successfully", uuid),
                     Err(e) => error!("Component {} crashed: {}", uuid, e),
                 }
+
+                // Remove from running apps when component completes
+                let mut running = running_apps_clone.write().await;
+                running.remove(&uuid);
+                info!("✅ Removed component {} from running_apps", uuid);
+                drop(running);
+                
+                // Give a small delay to ensure output messages are sent first
+                tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
                 if let Some(tx) = completion_tx {
                     let _ = tx.send(uuid).await;
@@ -533,6 +543,7 @@ impl WasmRunner {
 
                 let mut running = running_apps.write().await;
                 running.remove(&uuid);
+                info!("✅ Removed module {} from running_apps", uuid);
 
                 // Give a small delay to ensure output messages are sent first
                 tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
@@ -1190,12 +1201,12 @@ impl WasmRunner {
                     tokio::spawn(async move {
                         // Small delay for terminal to be ready
                         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-                        tracing::info!("📼 Replaying {} bytes of TTY history", history_size);
+                        tracing::debug!("📼 Replaying {} bytes of TTY history", history_size);
                         pipe_clone.replay_to(&output_tx_clone);
                     });
                 }
                 
-                tracing::info!("✅ Updated TTY output channel for app {} (history replay scheduled)", uuid);
+                tracing::debug!("✅ Updated TTY output channel for app {} (history replay scheduled)", uuid);
                 Ok(())
             } else {
                 Err(AppError::Internal(format!("App {} has no TTY", uuid)))

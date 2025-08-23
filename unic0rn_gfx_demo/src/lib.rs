@@ -136,33 +136,65 @@ fn main() {
     
     let mut state = AnimState::new();
     
-    // Animation loop
-    for _ in 0..120 {  // 120 frames (~6 seconds at 20fps)
+    // INFINITE ANIMATION LOOP - ULTRA PREMIUM MODE!!!
+    loop {
         state.update();
         
-        // Draw different effects based on frame
-        match state.frame % 40 {
-            0..=10 => draw_plasma_effect(&state),
-            11..=20 => draw_matrix_rain(&state),
-            21..=30 => draw_cyber_tunnel(&state),
-            _ => draw_unicorn_logo(&state),
+        // MULTI-LAYER EFFECTS - TOTAL OVERDRIVE!!!
+        match state.frame % 100 {
+            0..=10 => {
+                draw_plasma_effect(&state);
+                draw_glitch_overlay(&state);
+            }
+            11..=20 => {
+                draw_matrix_rain(&state);
+                draw_lightning_bolts(&state);
+            }
+            21..=30 => {
+                draw_cyber_tunnel(&state);
+                draw_rotating_stars(&state);
+            }
+            31..=40 => {
+                draw_unicorn_logo(&state);
+                draw_rainbow_waves(&state);
+            }
+            41..=50 => {
+                draw_fire_effect(&state);
+                draw_particles(&state);
+            }
+            51..=60 => {
+                draw_mandelbrot_zoom(&state);
+                draw_glitch_overlay(&state);
+            }
+            61..=70 => {
+                draw_starfield_warp(&state);
+                draw_lightning_bolts(&state);
+            }
+            71..=80 => {
+                draw_neon_grid(&state);
+                draw_floating_cubes(&state);
+            }
+            81..=90 => {
+                draw_dna_helix(&state);
+                draw_energy_orbs(&state);
+            }
+            _ => {
+                draw_final_screen();
+                draw_rainbow_waves(&state);
+            }
         }
         
-        // Draw particles every 3 frames
-        if state.frame % 3 == 0 {
-            draw_particles(&state);
-        }
+        // PARTICLE STORM EVERY FRAME!!!
+        draw_particles(&state);
         
-        sleep_ms(50); // ~20 FPS
+        // THROTTLED TO 2 FPS - MINIMAL BANDWIDTH!
+        sleep_ms(500);
+        
+        // Show status every 300 frames
+        if state.frame % 300 == 0 {
+            println!("🔥 FRAME {} - V1B3C0R3 QUANTUM RENDERING ACTIVE!", state.frame);
+        }
     }
-    
-    // Draw final logo
-    println!("\n✨ Drawing final V1B3C0R3 masterpiece...");
-    draw_final_screen();
-    
-    println!("\n🦄 RUST GRAPHICS COMPLETE!");
-    println!("Press Enter to exit...");
-    wait_for_input();
     
     // Exit graphics mode
     Int10h::exit_graphics_mode();
@@ -451,6 +483,303 @@ fn wait_for_input() {
     // In real WASI app, would read from stdin
     // For demo, just wait a bit
     sleep_ms(5000);
+}
+
+// ULTRA PREMIUM EFFECTS!!!
+
+fn draw_glitch_overlay(state: &AnimState) {
+    // Random glitch bars
+    for _ in 0..5 {
+        let y = ((state.time * 100.0) as u32 * 7919) % 240;
+        let height = 2 + (state.frame * 13) % 8;
+        let mut pixels = vec![0u8; 320 * height as usize * 3];
+        
+        for i in 0..pixels.len() / 3 {
+            let glitch = ((state.frame + i as u32) * 65537) % 256;
+            pixels[i*3] = glitch as u8;
+            pixels[i*3+1] = (glitch / 2) as u8;
+            pixels[i*3+2] = (glitch * 2) as u8;
+        }
+        
+        Int10h::blit(0, y, 320, height, &pixels);
+    }
+}
+
+fn draw_lightning_bolts(state: &AnimState) {
+    for bolt in 0..3 {
+        let start_x = 50 + bolt * 100;
+        let mut x = start_x;
+        let mut y = 0u32;
+        
+        while y < 240 {
+            let branch = ((state.frame + y + bolt * 1000) * 65537) % 20;
+            x = (x as i32 + branch as i32 - 10).max(0).min(319) as u32;
+            
+            let mut pixels = vec![255u8; 6 * 3];
+            Int10h::blit(x, y, 2, 3, &pixels);
+            
+            y += 5;
+        }
+    }
+}
+
+fn draw_rainbow_waves(state: &AnimState) {
+    let wave_height = 30;
+    for y in 0..wave_height {
+        let mut pixels = Vec::with_capacity(320 * 3);
+        for x in 0..320 {
+            let wave = ((x as f32 * 0.05 + state.time) * 2.0).sin();
+            let intensity = ((y as f32 / wave_height as f32 + wave) * 0.5 + 0.5).min(1.0);
+            let hue = (x as f32 / 320.0 + state.time * 0.1) % 1.0;
+            let color = RGB::from_hsv(hue, 1.0, intensity);
+            pixels.extend_from_slice(&color.to_bytes());
+        }
+        let wave_y = (120.0 + (state.time * 2.0).sin() * 50.0) as u32 + y;
+        if wave_y < 240 {
+            Int10h::blit(0, wave_y, 320, 1, &pixels);
+        }
+    }
+}
+
+fn draw_fire_effect(state: &AnimState) {
+    let width = 80;
+    let height = 60;
+    let mut pixels = Vec::with_capacity(width * height * 3);
+    
+    for y in 0..height {
+        for x in 0..width {
+            let fx = x as f32 / width as f32;
+            let fy = (height - y) as f32 / height as f32; // Fire rises
+            
+            let noise = ((fx * 10.0 + state.time * 3.0).sin() 
+                        + (fy * 5.0 - state.time * 2.0).sin()) * 0.5;
+            let intensity = (fy * fy + noise * 0.3).min(1.0).max(0.0);
+            
+            let r = (255.0 * intensity) as u8;
+            let g = (200.0 * intensity * intensity) as u8;
+            let b = (50.0 * intensity * intensity * intensity) as u8;
+            
+            pixels.extend_from_slice(&[r, g, b]);
+        }
+    }
+    
+    Int10h::blit(120, 150, width as u32, height as u32, &pixels);
+}
+
+fn draw_mandelbrot_zoom(state: &AnimState) {
+    let width = 160;
+    let height = 120;
+    let zoom = (state.time * 0.1).exp();
+    let mut pixels = Vec::with_capacity(width * height * 3);
+    
+    for y in 0..height {
+        for x in 0..width {
+            let cx = (x as f32 - width as f32 / 2.0) / (width as f32 * zoom) - 0.7;
+            let cy = (y as f32 - height as f32 / 2.0) / (height as f32 * zoom);
+            
+            let mut zx = 0.0;
+            let mut zy = 0.0;
+            let mut iter = 0;
+            
+            while zx * zx + zy * zy < 4.0 && iter < 20 {
+                let tmp = zx * zx - zy * zy + cx;
+                zy = 2.0 * zx * zy + cy;
+                zx = tmp;
+                iter += 1;
+            }
+            
+            let color = if iter == 20 {
+                RGB::new(0, 0, 0)
+            } else {
+                let hue = (iter as f32 / 20.0 + state.time * 0.05) % 1.0;
+                RGB::from_hsv(hue, 1.0, 1.0)
+            };
+            
+            pixels.extend_from_slice(&color.to_bytes());
+        }
+    }
+    
+    Int10h::blit(80, 60, width as u32, height as u32, &pixels);
+}
+
+fn draw_starfield_warp(state: &AnimState) {
+    let num_stars = 100;
+    let center_x = 160.0;
+    let center_y = 120.0;
+    
+    for i in 0..num_stars {
+        let angle = i as f32 * 3.14159 * 2.0 / num_stars as f32;
+        let speed = (state.time * 2.0 + i as f32 * 0.1) % 10.0;
+        let distance = speed * speed * 5.0;
+        
+        let x = (center_x + angle.cos() * distance) as u32;
+        let y = (center_y + angle.sin() * distance) as u32;
+        
+        if x < 320 && y < 240 {
+            let brightness = (255.0 * (1.0 - speed / 10.0)) as u8;
+            let pixels = [brightness, brightness, 255];
+            Int10h::blit(x, y, 1, 1, &pixels);
+            
+            // Trail effect
+            for trail in 1..5 {
+                let tx = (center_x + angle.cos() * (distance - trail as f32 * 2.0)) as u32;
+                let ty = (center_y + angle.sin() * (distance - trail as f32 * 2.0)) as u32;
+                if tx < 320 && ty < 240 {
+                    let tb = (brightness as f32 * (1.0 - trail as f32 / 5.0)) as u8;
+                    let trail_pixels = [tb / 2, tb / 2, tb];
+                    Int10h::blit(tx, ty, 1, 1, &trail_pixels);
+                }
+            }
+        }
+    }
+}
+
+fn draw_neon_grid(state: &AnimState) {
+    // Perspective grid
+    let horizon = 100;
+    let grid_size = 20;
+    
+    for z in 0..20 {
+        let depth = (z as f32 + (state.time * 2.0) % 1.0) / 20.0;
+        let y = (horizon as f32 + depth * 140.0) as u32;
+        
+        if y < 240 {
+            let width = (320.0 * (1.0 + depth * 2.0)) as u32;
+            let x_offset = (160 - width / 2) as u32;
+            
+            let mut pixels = Vec::with_capacity(width as usize * 3);
+            for x in 0..width {
+                let is_line = x % grid_size == 0;
+                let color = if is_line {
+                    RGB::new(0, 255, 255)
+                } else {
+                    RGB::new(0, 50, 50)
+                };
+                pixels.extend_from_slice(&color.to_bytes());
+            }
+            
+            if x_offset < 320 {
+                Int10h::blit(x_offset, y, width.min(320 - x_offset), 1, &pixels);
+            }
+        }
+    }
+}
+
+fn draw_rotating_stars(state: &AnimState) {
+    for i in 0..50 {
+        let angle = state.time + i as f32 * 0.5;
+        let radius = 50.0 + (i as f32 * 2.0).sin() * 30.0;
+        let x = (160.0 + angle.cos() * radius) as u32;
+        let y = (120.0 + angle.sin() * radius) as u32;
+        
+        if x < 320 && y < 240 {
+            let sparkle = ((state.time * 10.0 + i as f32).sin() * 0.5 + 0.5) * 255.0;
+            let pixels = [sparkle as u8, sparkle as u8, 255];
+            Int10h::blit(x, y, 2, 2, &[pixels[0], pixels[1], pixels[2], pixels[0], pixels[1], pixels[2], pixels[0], pixels[1], pixels[2], pixels[0], pixels[1], pixels[2]]);
+        }
+    }
+}
+
+fn draw_floating_cubes(state: &AnimState) {
+    for cube in 0..8 {
+        let phase = cube as f32 * 0.8 + state.time;
+        let x = (160.0 + (phase * 1.3).sin() * 100.0) as u32;
+        let y = (120.0 + (phase * 0.7).cos() * 80.0) as u32;
+        let size = (10.0 + (phase * 2.0).sin() * 5.0) as u32;
+        
+        if x < 310 && y < 230 {
+            let mut pixels = Vec::with_capacity((size * size * 3) as usize);
+            let hue = (cube as f32 / 8.0 + state.time * 0.1) % 1.0;
+            let color = RGB::from_hsv(hue, 1.0, 1.0);
+            
+            for _ in 0..size*size {
+                pixels.extend_from_slice(&color.to_bytes());
+            }
+            
+            Int10h::blit(x, y, size, size, &pixels);
+        }
+    }
+}
+
+fn draw_dna_helix(state: &AnimState) {
+    let center_x = 160;
+    let height = 200;
+    
+    for y in 0..height {
+        let phase = y as f32 * 0.1 + state.time * 2.0;
+        let x1 = (center_x as f32 + phase.sin() * 40.0) as u32;
+        let x2 = (center_x as f32 - phase.sin() * 40.0) as u32;
+        
+        let depth = (phase.cos() + 1.0) / 2.0;
+        let color1 = RGB::new((255.0 * depth) as u8, 0, 255);
+        let color2 = RGB::new(0, (255.0 * depth) as u8, 255);
+        
+        if x1 < 320 && y + 20 < 240 {
+            Int10h::blit(x1, y + 20, 4, 4, &[
+                color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b,
+                color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b,
+                color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b,
+                color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b, color1.r, color1.g, color1.b,
+            ]);
+        }
+        
+        if x2 < 320 && y + 20 < 240 {
+            Int10h::blit(x2, y + 20, 4, 4, &[
+                color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b,
+                color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b,
+                color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b,
+                color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b, color2.r, color2.g, color2.b,
+            ]);
+        }
+        
+        // Connect strands
+        if y % 10 == 0 && depth > 0.5 {
+            let width = ((x1 as i32 - x2 as i32).abs()) as u32;
+            let start_x = x1.min(x2);
+            if start_x + width < 320 && y + 20 < 240 {
+                let mut connection = Vec::with_capacity(width as usize * 3);
+                for _ in 0..width {
+                    connection.extend_from_slice(&[100, 100, 255]);
+                }
+                Int10h::blit(start_x, y + 20, width, 1, &connection);
+            }
+        }
+    }
+}
+
+fn draw_energy_orbs(state: &AnimState) {
+    for orb in 0..12 {
+        let orbit_radius = 60.0 + (orb as f32 * 10.0);
+        let angle = state.time * (1.0 + orb as f32 * 0.1) + orb as f32;
+        let x = (160.0 + angle.cos() * orbit_radius) as u32;
+        let y = (120.0 + angle.sin() * orbit_radius * 0.5) as u32;
+        
+        let size = 15;
+        if x > size/2 && x < 320 - size/2 && y > size/2 && y < 240 - size/2 {
+            let mut pixels = Vec::with_capacity((size * size * 3) as usize);
+            let hue = (orb as f32 / 12.0 + state.time * 0.05) % 1.0;
+            
+            for py in 0..size {
+                for px in 0..size {
+                    let dx = px as i32 - size as i32 / 2;
+                    let dy = py as i32 - size as i32 / 2;
+                    let dist = ((dx * dx + dy * dy) as f32).sqrt();
+                    
+                    let intensity = if dist < size as f32 / 2.0 {
+                        let pulse = (state.time * 5.0 + orb as f32).sin() * 0.2 + 0.8;
+                        (1.0 - dist / (size as f32 / 2.0)) * pulse
+                    } else {
+                        0.0
+                    };
+                    
+                    let color = RGB::from_hsv(hue, 0.8, intensity);
+                    pixels.extend_from_slice(&color.to_bytes());
+                }
+            }
+            
+            Int10h::blit(x - size/2, y - size/2, size as u32, size as u32, &pixels);
+        }
+    }
 }
 
 #[no_mangle]

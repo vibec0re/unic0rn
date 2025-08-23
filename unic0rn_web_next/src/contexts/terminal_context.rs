@@ -109,7 +109,7 @@ impl Reducible for TerminalState {
                 let _ = eval(&clear_script);
             }
             TerminalAction::AppendOutput(uuid, data) => {
-                gloo::console::log!(format!("📥 TTY output for {} ({} bytes)", uuid, data.len()));
+                // TTY output received
                 
                 if let Some(terminal) = state.terminals.get_mut(&uuid) {
                     terminal.buffer.push(data.clone());
@@ -124,7 +124,7 @@ impl Reducible for TerminalState {
                     let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
                     let write_script = format!(r#"
                         if (window.mainTerminal && window.currentAppUuid === '{}') {{
-                            console.log('📝 Writing {} bytes to terminal for app {}');
+                            // Writing {} bytes to terminal for app {}
                             const binaryString = atob('{}');
                             // Convert to Uint8Array for proper byte handling
                             const bytes = new Uint8Array(binaryString.length);

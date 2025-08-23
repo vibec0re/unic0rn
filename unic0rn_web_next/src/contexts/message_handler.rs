@@ -85,10 +85,10 @@ pub fn handle_server_message(
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(crate::types::ClientMessage::ListApps));
         }
         ServerMessage::StdioOutput { uuid, data, .. } => {
-            gloo::console::log!(format!("📤 StdioOutput for {} ({} bytes)", uuid, data.len()));
+            // StdioOutput received
             // IGNORE StdioOutput when TTY is attached - TTY handles all output
             if !attached_ttys.contains(&uuid) {
-                gloo::console::log!("  Processing as non-TTY output");
+                // Processing as non-TTY output
                 
                 // Parse for INT10H escape sequences
                 let output = String::from_utf8_lossy(&data);
@@ -189,11 +189,11 @@ pub fn handle_server_message(
             ));
         }
         ServerMessage::TTYAttached { uuid } => {
-            gloo::console::log!(format!("🔌 TTY attached to app: {}", uuid));
+            // TTY attached to app
             terminal_dispatch(TerminalAction::CreateTerminal(uuid));
         }
         ServerMessage::TTYDetached { uuid } => {
-            gloo::console::log!("TTY detached:", uuid.to_string());
+            // TTY detached
             terminal_dispatch(TerminalAction::DetachTerminal(uuid));
         }
         ServerMessage::TTYOutput { uuid, data } => {
