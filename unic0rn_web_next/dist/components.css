@@ -27,8 +27,9 @@
 }
 
 .terminal-clear-btn {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.75rem;
+    padding: 0.125rem 0.35rem;
+    font-size: 0.7rem;
+    line-height: 1;
 }
 
 .terminal-xterm-container {
@@ -39,6 +40,12 @@
 
 .canvas-overlay-container {
     display: none;
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 4px;
+    padding: 2px;
+    box-shadow: 
+        0 0 10px rgba(0, 255, 255, 0.2),
+        inset 0 0 5px rgba(0, 255, 255, 0.1);
 }
 
 /* === APP LIST === */
@@ -685,7 +692,8 @@
 /* Terminal Container */
 .terminal-container {
     background: var(--void-black);
-    border: none;
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 4px;
     padding: 12px;
     height: 100%;
     position: relative;
@@ -693,7 +701,8 @@
     box-shadow: 
         0 0 40px rgba(0, 255, 65, 0.2),
         inset 0 0 40px rgba(0, 255, 65, 0.1),
-        0 0 80px rgba(0, 255, 255, 0.1);
+        0 0 80px rgba(0, 255, 255, 0.1),
+        inset 0 0 2px rgba(0, 255, 255, 0.2);
 }
 
 .terminal-container::before {
