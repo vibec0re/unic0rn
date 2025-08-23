@@ -1,3 +1,4 @@
+pub mod common;
 pub mod header;
 pub mod sidebar;
 pub mod terminal;
