@@ -206,9 +206,9 @@ impl Component for TerminalPanel {
         let on_clear = ctx.link().callback(|_| Msg::ClearTerminal);
         
         html! {
-            <div class="cyber-panel" style="flex: 1; display: flex; flex-direction: column; position: relative;">
-                <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: rgba(26, 22, 28, 0.98); display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 999;">
-                    <div style="color: var(--cyber-pink); font-weight: 600; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4); text-transform: uppercase;">
+            <div class="cyber-panel terminal-panel-container">
+                <div class="terminal-panel-header">
+                    <div class="terminal-panel-title">
                         {if let Some(app) = &self.current_app {
                             format!("⟦ {} ⟧", app.metadata.about.name)
                         } else {
@@ -219,8 +219,7 @@ impl Component for TerminalPanel {
                         html! {
                             <button
                                 onclick={on_clear}
-                                class="cyber-btn"
-                                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                                class="cyber-btn terminal-clear-btn"
                             >
                                 {"[×] CLEAR"}
                             </button>
@@ -235,8 +234,7 @@ impl Component for TerminalPanel {
                     <div 
                         ref={self.terminal_ref.clone()}
                         id="xterm-main"
-                        class="xterm"
-                        style="height: 100%; width: 100%; outline: none;"
+                        class="xterm terminal-xterm-container"
                         tabindex="0"
                     >
                     </div>
@@ -248,7 +246,7 @@ impl Component for TerminalPanel {
                     let canvas_id = format!("int10h-canvas-{}", app.metadata.uuid);
                     let container_id = format!("int10h-container-{}", app.metadata.uuid);
                     html! {
-                        <div id={container_id} class="canvas-overlay-container" style="display: none;">
+                        <div id={container_id} class="canvas-overlay-container">
                             <canvas
                                 id={canvas_id}
                                 class="int10h-canvas"

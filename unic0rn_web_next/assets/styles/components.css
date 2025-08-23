@@ -1,4 +1,45 @@
-/* 🦄 V1B3C0R3 COMPONENT STYLES - ORGANIZED & CLEAN */
+/* 🦄 V1B3C0R3 COMPONENT STYLES - EXTRACTED FROM INLINE */
+
+/* === TERMINAL PANEL === */
+.terminal-panel-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.terminal-panel-header {
+    padding: 0.5rem;
+    border-bottom: 1px solid rgba(255, 0, 127, 0.2);
+    background: rgba(26, 22, 28, 0.98);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    z-index: 999;
+}
+
+.terminal-panel-title {
+    color: var(--cyber-pink);
+    font-weight: 600;
+    text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4);
+    text-transform: uppercase;
+}
+
+.terminal-clear-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+}
+
+.terminal-xterm-container {
+    height: 100%;
+    width: 100%;
+    outline: none;
+}
+
+.canvas-overlay-container {
+    display: none;
+}
 
 /* Panels */
 .cyber-panel {
