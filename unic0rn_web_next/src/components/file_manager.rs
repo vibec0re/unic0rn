@@ -101,15 +101,14 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
     };
     
     html! {
-        <div style="border-top: 1px solid var(--grid-lines); margin-top: 0.5rem;">
+        <div class="file-manager-container">
             // Files header with buttons
-            <div style="padding: 0.5rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-weight: 600; color: var(--cyber-cyan);">{"FILES:"}</span>
-                    <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+            <div class="file-manager-header">
+                <div class="file-manager-header-row">
+                    <span class="file-manager-header-title">{"FILES:"}</span>
+                    <div class="file-manager-actions">
                         <button 
-                            class="cyber-btn" 
-                            style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                            class="cyber-btn file-manager-btn"
                             onclick={{
                                 let ws_ctx = ws_ctx.clone();
                                 let current_dir = current_dir.clone();
@@ -135,11 +134,11 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                         >
                             {"[📁] MKDIR"}
                         </button>
-                        <label class="cyber-btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer;">
+                        <label class="cyber-btn file-manager-btn">
                             {"[📄] UPLOAD"}
                     <input 
                         type="file" 
-                        style="display: none;"
+                        class="file-manager-upload-input"
                         onchange={{
                             let ws_ctx = ws_ctx.clone();
                             let current_dir = current_dir.clone();
@@ -207,22 +206,22 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                 </div>
                 
                 // Path header - now below FILES:
-                <div style="padding: 0.25rem 0.5rem; background: var(--void-black); border: 1px solid var(--grid-lines); margin-top: 0.5rem; font-size: 0.7rem; color: var(--cyber-pink); font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                <div class="file-manager-path"
                      title={format!("[{}]", &*current_dir)}>
                     {format!("[{}]", &*current_dir)}
                 </div>
             </div>
             
             // File list
-            <div style="max-height: 200px; overflow-y: auto;">
-                <div style="padding: 0 0.5rem;">
+            <div class="file-manager-list">
+                <div class="file-manager-list-content">
                     // RMDIR button when inside a directory
                     {if &*current_dir != "/" {
                         let ws_ctx_rmdir = ws_ctx.clone();
                         let current_dir_del = current_dir.clone();
                         html! {
                             <>
-                                <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
+                                <div class="file-entry">
                                     <button
                                         onclick={Callback::from(move |_| {
                                             if web_sys::window().unwrap().confirm_with_message(&format!("D3L3T3 CURR3NT D1R3CT0RY {}?", &*current_dir_del)).unwrap_or(false) {
@@ -231,19 +230,17 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                                 ));
                                             }
                                         })}
-                                        style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer; width: 100%;"
-                                        class="hover:border-red-500 hover:text-red-400"
+                                        class="file-entry-rmdir-btn hover:border-red-500 hover:text-red-400"
                                     >
                                         {"[RMDIR THIS DIR]"}
                                     </button>
                                 </div>
                                 // Parent directory navigation [..]
-                                <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
-                                    <div 
-                                        style="display: flex; align-items: center; font-size: 0.75rem; cursor: pointer; color: var(--cyber-cyan);"
+                                <div class="file-entry">
+                                    <div class="file-entry-parent"
                                         onclick={on_navigate_parent.clone()}
                                     >
-                                        <span style="flex: 1;">
+                                        <span class="file-entry-parent-label">
                                             {"📁 [..]"}
                                         </span>
                                     </div>
@@ -257,7 +254,7 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                     // Files and directories
                     {if files.is_empty() && &*current_dir != "/" {
                         html! {
-                            <div style="padding: 0.5rem 0; color: var(--text-muted); font-size: 0.75rem;">
+                            <div class="file-manager-empty">
                                 {"Empty directory"}
                             </div>
                         }
@@ -311,14 +308,10 @@ fn file_entry(props: &FileEntryProps) -> Html {
     };
     
     let icon = if props.is_dir { "📁" } else { "📄" };
-    let color = if props.is_dir { "var(--cyber-cyan)" } else { "var(--text-primary)" };
     
     html! {
-        <div style="padding: 0.25rem 0; border-bottom: 1px solid var(--void-black);">
-            <div 
-                style={format!("display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; gap: 0.5rem; {}",
-                    if props.is_dir { "cursor: pointer;" } else { "" }
-                )}
+        <div class="file-entry">
+            <div class={if props.is_dir { "file-entry-row dir" } else { "file-entry-row" }}
                 onclick={if props.is_dir {
                     let on_nav = props.on_navigate.clone();
                     Callback::from(move |_| on_nav.emit(()))
@@ -327,11 +320,10 @@ fn file_entry(props: &FileEntryProps) -> Html {
                 }}
                 title={props.name.clone()}
             >
-                <span style={format!("color: {}; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: text-shadow 0.2s;", color)}
-                      class={if props.is_dir { "hover-glow-cyan" } else { "" }}>
+                <span class={if props.is_dir { "file-entry-name dir hover-glow-cyan" } else { "file-entry-name file" }}>
                     {icon}{" "}{&props.name}
                 </span>
-                <span style="color: var(--text-muted); flex-shrink: 0; font-size: 0.65rem;">
+                <span class="file-entry-size">
                     {size_str}
                 </span>
             </div>
@@ -348,15 +340,14 @@ fn file_entry(props: &FileEntryProps) -> Html {
                 let ws_ctx_del = ws_ctx.clone();
                 
                 html! {
-                    <div style="display: flex; gap: 0.25rem; margin-top: 0.25rem;">
+                    <div class="file-entry-actions">
                         <button
                             onclick={Callback::from(move |_| {
                                 ws_ctx_show.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                     ClientMessage::DownloadFile { uuid, filename: filename_show.clone() }
                                 ));
                             })}
-                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--matrix-green); cursor: pointer;"
-                            class="hover:border-green-500 hover:text-green-400"
+                            class="file-entry-action-btn show hover:border-green-500 hover:text-green-400"
                         >
                             {"SHOW"}
                         </button>
@@ -372,8 +363,7 @@ fn file_entry(props: &FileEntryProps) -> Html {
                                     ));
                                 })
                             }}
-                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--cyber-cyan); cursor: pointer;"
-                            class="hover:border-cyan-500 hover:text-cyan-400"
+                            class="file-entry-action-btn save hover:border-cyan-500 hover:text-cyan-400"
                         >
                             {"SAVE"}
                         </button>
@@ -385,8 +375,7 @@ fn file_entry(props: &FileEntryProps) -> Html {
                                     ));
                                 }
                             })}
-                            style="padding: 0.125rem 0.25rem; font-size: 0.65rem; background: var(--void-black); border: 1px solid var(--grid-lines); color: var(--error-red); cursor: pointer;"
-                            class="hover:border-red-500 hover:text-red-400"
+                            class="file-entry-action-btn delete hover:border-red-500 hover:text-red-400"
                         >
                             {"D3L"}
                         </button>

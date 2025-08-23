@@ -84,16 +84,16 @@ pub fn app_list() -> Html {
         .count();
     
     html! {
-        <div class="cyber-panel" style="width: 300px; display: flex; flex-direction: column; border-right: 1px solid var(--grid-lines);">
-            <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: linear-gradient(135deg, rgba(255, 0, 127, 0.12), rgba(157, 0, 255, 0.08));">
-                <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4);">
+        <div class="cyber-panel app-list-container">
+            <div class="app-list-header">
+                <div class="app-list-title">
                     {"◤ LAUNCHPAD ◥"}
                 </div>
             </div>
             
-            <div style="padding: 0.5rem;">
+            <div class="app-list-controls">
                 // RunGroup buttons
-                <div style="display: flex; gap: 0.25rem; margin-bottom: 1rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                <div class="app-list-rungroups">
                     {for rungroup_ctx.groups.iter().map(|group| {
                         let group_name = group.name.clone();
                         // Check if this group is active (either manually selected or from selected app)
@@ -109,8 +109,7 @@ pub fn app_list() -> Html {
                                         if is_manually_selected { None } else { Some(group_for_click.clone()) }
                                     ));
                                 })}
-                                class={if is_active { "rungroup-btn active" } else { "rungroup-btn" }}
-                                style="flex: 1;"
+                                class={if is_active { "rungroup-btn active app-list-rungroup-btn" } else { "rungroup-btn app-list-rungroup-btn" }}
                             >
                                 {format!("[{}]", group_name)}
                             </button>
@@ -120,26 +119,17 @@ pub fn app_list() -> Html {
                 
                 <button
                     onclick={on_toggle_upload}
-                    class="cyber-btn w-100 mb-3 text-start"
-                    style="padding: 0.5rem;"
+                    class="cyber-btn w-100 mb-3 text-start app-list-new-btn"
                 >
                     {"[+] NEW APP"}
                 </button>
             </div>
             
-            <div style="flex: 1; overflow-y: auto; padding: 0.5rem;">
+            <div class="app-list-content">
                 {for filtered_apps.iter().map(|app| {
                     let uuid = app.metadata.uuid;
                     let is_selected = app_ctx.selected_app == Some(uuid);
                     let _is_running = matches!(app.status, AppStatus::Running{..});
-                    
-                    let status_color = match &app.status {
-                        AppStatus::Running { .. } => "var(--matrix-green)",
-                        AppStatus::Stopped => "var(--text-muted)",
-                        AppStatus::Starting => "var(--warning-amber)",
-                        AppStatus::Stopping => "var(--warning-amber)",
-                        AppStatus::Crashed { .. } => "var(--error-red)",
-                    };
                     
                     let status_icon = match &app.status {
                         AppStatus::Running { .. } => "◆",
@@ -150,33 +140,30 @@ pub fn app_list() -> Html {
                     
                     html! {
                         <div
-                            style="padding: 0.5rem; border: 1px solid var(--grid-lines); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s;"
-                            class="hover:border-cyan-500"
+                            class="app-card hover:border-cyan-500"
                             onclick={on_select_app.reform(move |_| uuid)}
                         >
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <span style={format!("color: {};", status_color)}>{status_icon}</span>
-                                <div style="flex: 1;">
-                                    <div style={format!(
-                                        "font-weight: 600; {}",
-                                        if is_selected {
-                                            "color: var(--cyber-cyan); text-shadow: 0 0 8px var(--cyber-cyan);"
-                                        } else {
-                                            ""
-                                        }
-                                    )}>
+                            <div class="app-card-body">
+                                <span class={match &app.status {
+                                    AppStatus::Running { .. } => "text-green",
+                                    AppStatus::Stopped => "text-muted",
+                                    AppStatus::Starting | AppStatus::Stopping => "text-amber",
+                                    AppStatus::Crashed { .. } => "text-red",
+                                }}>{status_icon}</span>
+                                <div class="app-card-info">
+                                    <div class={if is_selected { "app-card-name selected" } else { "app-card-name" }}>
                                         {&app.metadata.about.name}
                                         {if matches!(app.metadata.runtime_type, crate::types::RuntimeType::PythonScript) {
-                                            html! { <span style="color: #FFD700; margin-left: 0.5rem;">{"🐍"}</span> }
+                                            html! { <span class="app-card-python-icon">{"🐍"}</span> }
                                         } else {
                                             html! {}
                                         }}
                                     </div>
-                                    <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                    <div class="app-card-author">
                                         {format!("by {}", &app.metadata.about.author)}
                                     </div>
                                 </div>
-                                <div style="font-size: 0.65rem; color: var(--text-muted); text-align: right;">
+                                <div class="app-card-status">
                                     {match &app.status {
                                         AppStatus::Running { .. } => "[RUNNING]",
                                         AppStatus::Stopped => "[STOPPED]",
@@ -193,7 +180,7 @@ pub fn app_list() -> Html {
                                             format!("{}h{}m", runtime_secs / 3600, (runtime_secs % 3600) / 60)
                                         };
                                         html! {
-                                            <div style="color: var(--matrix-green); margin-top: 0.25rem; font-size: 0.6rem;">
+                                            <div class="app-card-metrics">
                                                 {format!("MEM: {:.1}M", metrics.memory_bytes as f64 / 1_048_576.0)}
                                                 <br/>
                                                 {format!("TIME: {}", runtime_str)}
@@ -209,7 +196,7 @@ pub fn app_list() -> Html {
                 })}
             </div>
             
-            <div style="padding: 0.5rem; border-top: 1px solid var(--grid-lines); color: var(--text-muted); font-size: 0.875rem;">
+            <div class="app-list-footer">
                 {if let Some(group) = &rungroup_ctx.selected_group {
                     if let Some(group_info) = rungroup_ctx.groups.iter().find(|g| &g.name == group) {
                         if let Some(max) = group_info.max_parallel {

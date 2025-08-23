@@ -31,9 +31,9 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
     let rungroup_ctx = use_rungroup_context();
     
     html! {
-        <div class="cyber-panel" style="width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--grid-lines);">
-            <div style="padding: 0.5rem; border-bottom: 1px solid rgba(255, 0, 127, 0.2); background: linear-gradient(135deg, rgba(255, 0, 127, 0.12), rgba(157, 0, 255, 0.08));">
-                <div style="color: var(--cyber-pink); font-weight: 600; text-align: center; padding: 2px; text-shadow: 0 0 3px var(--cyber-pink), 0 0 6px rgba(255, 0, 127, 0.4);">
+        <div class="cyber-panel controls-panel">
+            <div class="controls-header">
+                <div class="controls-title">
                     {"⟨ CONTROLS ⟩"}
                 </div>
             </div>
@@ -97,13 +97,12 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                 
                 html! {
                     <>
-                        <div style="padding: 0.5rem;">
+                        <div class="controls-content">
                             {if is_running {
                                 html! {
                                     <button
                                         onclick={on_stop}
-                                        class="cyber-btn danger"
-                                        style="width: 100%; margin-bottom: 1rem; margin-top: 0.5rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        class="cyber-btn danger controls-btn"
                                     >
                                         {"[■] STOP"}
                                     </button>
@@ -112,8 +111,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 html! {
                                     <button
                                         onclick={on_start}
-                                        class="cyber-btn success"
-                                        style="width: 100%; margin-bottom: 1rem; margin-top: 0.5rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        class="cyber-btn success controls-btn"
                                     >
                                         {"[▶] RUN"}
                                     </button>
@@ -124,14 +122,13 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) && !is_running {
                                 html! {
                                     <label
-                                        class="cyber-btn"
-                                        style="cursor: pointer; width: 100%; margin-bottom: 1rem; text-align: left; display: block; font-size: 0.875rem; padding: 0.5rem 1rem;"
+                                        class="cyber-btn controls-upload-label"
                                     >
                                         {"[⚡] UPDATE"}
                                         <input
                                             type="file"
                                             accept=".wasm"
-                                            style="display: none;"
+                                            class="controls-upload-input"
                                             onchange={{
                                                 let ws_ctx = ws_ctx.clone();
                                                 Callback::from(move |e: Event| {
@@ -175,8 +172,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 html! {
                                     <button
                                         onclick={on_delete}
-                                        class="cyber-btn danger"
-                                        style="width: 100%; margin-bottom: 1rem; text-align: left; padding: 0.5rem 1rem; font-size: 0.875rem;"
+                                        class="cyber-btn danger controls-btn"
                                     >
                                         {"[🗑] DELETE"}
                                     </button>
@@ -186,13 +182,12 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             }}
                             
                             // RunGroup dropdown
-                            <div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--grid-lines);">
-                                <label style="display: block; color: var(--text-muted); font-size: 0.75rem; margin-bottom: 0.25rem;">
+                            <div class="controls-rungroup">
+                                <label class="controls-rungroup-label">
                                     {"RUNGROUP:"}
                                 </label>
                                 <select
-                                    class="cyber-btn"
-                                    style="width: 100%; padding: 0.25rem; background: var(--terminal-gray); border: 1px solid var(--grid-lines); color: var(--text-primary);"
+                                    class="cyber-btn controls-rungroup-select"
                                     value={app.metadata.run_group.clone()}
                                     onchange={
                                         let ws_ctx = ws_ctx.clone();
@@ -222,12 +217,12 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                         <FileManager app_uuid={uuid} />
                         
                         // Summary section
-                        <div style="border-top: 1px solid var(--grid-lines); margin-top: auto; padding: 0.5rem;">
-                            <div style="font-weight: 600; color: var(--cyber-pink); margin-bottom: 0.5rem;">
+                        <div class="controls-summary">
+                            <div class="controls-summary-title">
                                 {"[APP SUMMARY]"}
                             </div>
-                            <div style="font-size: 0.65rem; font-family: monospace; color: var(--text-muted);">
-                                <div style="color: var(--matrix-green);">
+                            <div class="controls-summary-stats">
+                                <div class="controls-summary-status">
                                     {format!("STATUS: {}",
                                         match &app.status {
                                             AppStatus::Running { .. } => "RUNNING",
@@ -252,7 +247,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                         
                                         html! {
                                             <>
-                                                <div style="margin-top: 0.25rem;">
+                                                <div class="controls-summary-metric">
                                                     {format!("MEMORY: {:.1} MB", mem_mb)}
                                                 </div>
                                                 <div>
@@ -285,7 +280,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                 }
             } else {
                 html! {
-                    <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
+                    <div class="controls-no-app">
                         {"SELECT AN APP"}
                     </div>
                 }
