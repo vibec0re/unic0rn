@@ -76,34 +76,35 @@ impl NativeExecutor {
         wasmtime_wasi::add_to_linker_async(&mut linker)
             .map_err(|e| format!("Failed to add WASI to linker: {}", e))?;
         
-        // Create output pipes
-        let stdout = if tty_pipe.is_some() {
-            Box::new(StreamWriter::new(
-                repository.clone(),
-                uuid,
-                OutputType::Stdout,
-                tty_pipe.clone(),
-            )) as Box<dyn wasmtime_wasi::HostOutputStream>
-        } else {
-            Box::new(MemoryOutputPipe::new(4096))
-        };
+        // Create output pipes with proper wrapping
+        use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
         
-        let stderr = Box::new(StreamWriter::new(
+        let stdout_writer = StreamWriter::new(
+            repository.clone(),
+            uuid,
+            OutputType::Stdout,
+            tty_pipe.clone(),
+        );
+        
+        let stderr_writer = StreamWriter::new(
             repository.clone(),
             uuid,
             OutputType::Stderr,
             None,
-        ));
+        );
+        
+        let stdout = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
+        let stderr = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
         
         // Build WASI context - this is the sandbox!
-        let wasi = WasiCtxBuilder::new()
-            .stdout(stdout)
-            .stderr(stderr)
-            .preopened_dir(sandbox_dir, "/", wasmtime_wasi::DirPerms::all(), wasmtime_wasi::FilePerms::all())
-            .map_err(|e| format!("Failed to preopen dir: {}", e))?
-            .inherit_network()
-            .inherit_args()
-            .build();
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.stdout(stdout);
+        wasi_builder.stderr(stderr);
+        wasi_builder.preopened_dir(sandbox_dir, "/", wasmtime_wasi::DirPerms::all(), wasmtime_wasi::FilePerms::all())
+            .map_err(|e| format!("Failed to preopen dir: {}", e))?;
+        wasi_builder.inherit_network();
+        wasi_builder.inherit_args();
+        let wasi = wasi_builder.build();
         
         let mut store = Store::new(&self.engine, wasi);
         
@@ -149,38 +150,40 @@ impl NativeExecutor {
         let module = Module::new(&self.engine, wasm_bytes)
             .map_err(|e| format!("Failed to compile module: {}", e))?;
         
-        let mut linker = Linker::new(&self.engine);
-        wasmtime_wasi::preview1::add_to_linker_async(&mut linker, |ctx| ctx)
+        use wasmtime_wasi::preview1::{self, WasiP1Ctx};
+        let mut linker: Linker<WasiP1Ctx> = Linker::new(&self.engine);
+        preview1::add_to_linker_async(&mut linker, |ctx| ctx)
             .map_err(|e| format!("Failed to add WASI to linker: {}", e))?;
         
-        // Create output pipes
-        let stdout = if tty_pipe.is_some() {
-            Box::new(StreamWriter::new(
-                repository.clone(),
-                uuid,
-                OutputType::Stdout,
-                tty_pipe.clone(),
-            )) as Box<dyn wasmtime_wasi::HostOutputStream>
-        } else {
-            Box::new(MemoryOutputPipe::new(4096))
-        };
+        // Create output pipes with proper wrapping
+        use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
         
-        let stderr = Box::new(StreamWriter::new(
+        let stdout_writer = StreamWriter::new(
+            repository.clone(),
+            uuid,
+            OutputType::Stdout,
+            tty_pipe.clone(),
+        );
+        
+        let stderr_writer = StreamWriter::new(
             repository.clone(),
             uuid,
             OutputType::Stderr,
             None,
-        ));
+        );
+        
+        let stdout = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
+        let stderr = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
         
         // Build WASI context for P1
-        let wasi = WasiCtxBuilder::new()
-            .stdout(stdout)
-            .stderr(stderr)
-            .preopened_dir(sandbox_dir, "/", wasmtime_wasi::DirPerms::all(), wasmtime_wasi::FilePerms::all())
-            .map_err(|e| format!("Failed to preopen dir: {}", e))?
-            .inherit_network()
-            .inherit_args()
-            .build_p1();
+        let mut wasi_builder = WasiCtxBuilder::new();
+        wasi_builder.stdout(stdout);
+        wasi_builder.stderr(stderr);
+        wasi_builder.preopened_dir(sandbox_dir, "/", wasmtime_wasi::DirPerms::all(), wasmtime_wasi::FilePerms::all())
+            .map_err(|e| format!("Failed to preopen dir: {}", e))?;
+        wasi_builder.inherit_network();
+        wasi_builder.inherit_args();
+        let wasi = wasi_builder.build_p1();
         
         let mut store = Store::new(&self.engine, wasi);
         

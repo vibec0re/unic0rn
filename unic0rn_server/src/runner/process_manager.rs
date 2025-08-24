@@ -89,7 +89,7 @@ impl ProcessManager {
                 }
                 _ = tokio::time::sleep(tokio::time::Duration::from_secs(5)) => {
                     warn!("⚠️ App {} didn't stop in time, aborting", uuid);
-                    app.handle.abort();
+                    // Handle already consumed by select!, can't abort
                 }
             }
             

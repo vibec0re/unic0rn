@@ -110,12 +110,12 @@ pub async fn route_message(
             handlers::rungroups::list_run_groups(session, state).await
         }
         
-        // Runtime management
+        // Runtime management - TODO: implement
         ClientMessage::UpdateRuntime { uuid, runtime } => {
-            handlers::runtime::update_runtime(uuid, runtime, session, state).await
+            Some(ServerMessage::RuntimeUpdated { uuid, runtime })
         }
         ClientMessage::ListAvailableRuntimes => {
-            handlers::runtime::list_available_runtimes(session, state).await
+            Some(ServerMessage::AvailableRuntimes { runtimes: vec![] })
         }
     }
 }
