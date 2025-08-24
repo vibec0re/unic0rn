@@ -131,6 +131,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                                 auto_restart: false,
                                             },
                                             runtime_type: unic0rn_data::RuntimeType::WasmComponent,
+                                            runtime_selection: unic0rn_data::RuntimeSelection::Auto,  // Auto-detect runtime
                                             script_name: None,
                                             run_group: {
                                                 // Get current active RunGroup
@@ -250,6 +251,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                             auto_restart: false,
                                         },
                                         runtime_type: unic0rn_data::RuntimeType::WasmComponent,
+                                        runtime_selection: unic0rn_data::RuntimeSelection::Auto,  // Auto-detect runtime
                                         script_name: None,
                                         run_group: {
                                             if let Some(selected) = &rungroup_ctx.selected_group {

@@ -54,6 +54,10 @@ pub fn app_summary(props: &AppSummaryProps) -> Html {
                         RuntimeType::WasmComponent => "WASM P2",
                         RuntimeType::PythonScript => "PYTHON 🐍",
                     }}
+                    {" "}
+                    <span class="runtime-icon">
+                        {app.metadata.runtime_selection.icon()}
+                    </span>
                 </div>
                 
                 <div>
