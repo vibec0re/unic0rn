@@ -1,7 +1,7 @@
 mod config;
 mod repository;
-// mod runner;  // New runner not ready yet
-mod runner_old;  // Keep old runner temporarily for reference
+mod runner;  // New modular runner!
+mod runner_old;  // Keep old runner temporarily for migration
 mod rungroups;
 mod runtime_detection;
 mod streaming;
@@ -17,8 +17,7 @@ use tracing_subscriber;
 
 use config::Config;
 use repository::Repository;
-// use runner::WasmRunner;
-use runner_old::WasmRunner;  // Use old runner until new one is fully migrated
+use runner::WasmRunner;  // Use new modular runner!
 use rungroups::RunGroupManager;
 use websocket::handle_websocket;
 

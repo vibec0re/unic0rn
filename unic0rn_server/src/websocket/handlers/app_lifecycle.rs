@@ -45,45 +45,20 @@ pub async fn start_app(
         let _ = state.repository.update_status(app_to_kill, AppStatus::Stopped);
     }
     
-    let storage_dir = state.repository.storage_dir(uuid);
-    
     // Auto-attach TTY for apps (especially Python apps that might need input)
     session.attached_tty.insert(uuid);
     let tty_tx = Some(session.tty_output_tx.clone());
     
-    // Start based on runtime type
-    let start_result = match app_info.metadata.runtime_type {
-        RuntimeType::PythonScript => {
-            state.runner
-                .start_python_app(
-                    uuid,
-                    app_info.metadata.script_name.clone().unwrap_or("app.py".to_string()),
-                    storage_dir,
-                    state.repository.clone(),
-                    Some(session.completion_tx.clone()),
-                    tty_tx,
-                )
-                .await
-        }
-        _ => {
-            // For WASM apps, get the WASM bytes
-            match state.repository.get_wasm(uuid).await {
-                Ok(wasm) => {
-                    state.runner
-                        .start_app(
-                            uuid,
-                            wasm,
-                            storage_dir,
-                            state.repository.clone(),
-                            Some(session.completion_tx.clone()),
-                            tty_tx,
-                        )
-                        .await
-                }
-                Err(e) => Err(e),
-            }
-        }
-    };
+    // Start app using new unified runner API
+    let start_result = state.runner
+        .start_app(
+            uuid,
+            state.repository.clone(),
+            state.rungroups.clone(),
+            Some(session.completion_tx.clone()),
+            tty_tx,
+        )
+        .await;
     
     match start_result {
         Ok(pid) => {

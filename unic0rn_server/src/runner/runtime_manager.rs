@@ -20,7 +20,13 @@ pub struct RuntimeInfo {
 }
 
 impl RuntimeManager {
-    pub fn new(runtime_dir: &Path, engine: Arc<Engine>) -> Self {
+    pub fn new(runner_config: &crate::config::RunnerConfig) -> Self {
+        let engine = Arc::new(crate::runner::create_engine(&crate::config::Config::default()));
+        let runtime_dir = Path::new(&runner_config.runtimes);
+        Self::with_engine(runtime_dir, engine)
+    }
+    
+    pub fn with_engine(runtime_dir: &Path, engine: Arc<Engine>) -> Self {
         let mut manager = Self {
             engine,
             runtimes: HashMap::new(),
@@ -108,5 +114,11 @@ impl RuntimeManager {
     /// Check if a runtime is available
     pub fn is_available(&self, runtime: &str) -> bool {
         self.runtimes.contains_key(runtime)
+    }
+    
+    /// Get Python runtime module (convenience method)
+    pub async fn get_python_runtime(&self) -> anyhow::Result<Arc<Module>> {
+        self.get_module("python")
+            .ok_or_else(|| anyhow::anyhow!("Python runtime not available"))
     }
 }

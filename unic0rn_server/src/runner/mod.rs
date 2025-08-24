@@ -5,6 +5,7 @@ pub mod runtime_manager;
 pub mod manifest_extractor;
 
 use std::sync::Arc;
+use std::path::Path;
 use tokio::sync::RwLock;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -26,31 +27,92 @@ pub struct WasmRunner {
 impl WasmRunner {
     pub fn new(config: &crate::config::Config) -> Self {
         let engine = Arc::new(create_engine(config));
-        let runtime_manager = Arc::new(RuntimeManager::new(
-            &config.runner.runtimes,
+        let runtime_dir = Path::new(&config.runner.runtimes);
+        let runtime_manager = Arc::new(RuntimeManager::with_engine(
+            runtime_dir,
             engine.clone()
         ));
+        let manifest_extractor = Arc::new(ManifestExtractor::new(runtime_manager.clone()));
         
         Self {
             engine: engine.clone(),
             process_manager: Arc::new(ProcessManager::new()),
             runtime_manager,
-            manifest_extractor: Arc::new(ManifestExtractor::new(engine.clone())),
+            manifest_extractor,
             config: config.clone(),
         }
     }
     
-    // Delegate to old runner for now - will be migrated
+    // Delegate to sandbox executors
     pub async fn start_app(
         &self,
-        _uuid: uuid::Uuid,
-        _repository: Arc<crate::repository::Repository>,
-        _rungroups: Arc<crate::rungroups::RunGroupManager>,
-        _completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
-        _tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
+        uuid: uuid::Uuid,
+        repository: Arc<crate::repository::Repository>,
+        rungroups: Arc<crate::rungroups::RunGroupManager>,
+        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
+        tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
-        // TODO: Implement using new structure
-        Err(unic0rn_data::AppError::Internal("Not yet implemented".to_string()))
+        // Check if already running
+        if self.process_manager.is_running(&uuid).await {
+            return Err(unic0rn_data::AppError::AlreadyRunning(uuid));
+        }
+        
+        // Get app info
+        let app_info = repository.get_app(uuid).await?;
+        
+        // Check RunGroup constraints
+        if let Some(killed_uuid) = rungroups.can_start(&app_info.metadata.run_group, uuid) {
+            // Need to stop the other app first
+            if let Err(e) = self.stop_app(killed_uuid).await {
+                tracing::warn!("Failed to stop app {} for rungroup: {}", killed_uuid, e);
+            }
+        }
+        
+        // Get storage directory
+        let storage_dir = repository.storage_dir(uuid);
+        
+        // Create sandbox executor based on runtime type
+        let pid = match app_info.metadata.runtime_type {
+            unic0rn_data::RuntimeType::PythonScript => {
+                // Use runtime executor for Python
+                let executor = sandbox::WasiRuntimeExecutor::new(
+                    self.engine.clone(),
+                    self.config.clone(),
+                );
+                executor.execute_python(
+                    uuid,
+                    &app_info.metadata,
+                    storage_dir,
+                    repository.clone(),
+                    completion_tx,
+                    tty_output_tx,
+                ).await?
+            }
+            _ => {
+                // Use native executor for WASM
+                let wasm = repository.get_wasm(uuid).await?;
+                let executor = sandbox::WasiNativeExecutor::new(
+                    self.engine.clone(),
+                    self.config.clone(),
+                );
+                executor.execute(
+                    uuid,
+                    &wasm,
+                    storage_dir,
+                    repository.clone(),
+                    completion_tx,
+                    tty_output_tx,
+                ).await?
+            }
+        };
+        
+        // Track the running process
+        self.process_manager.track_app(uuid, pid).await;
+        
+        // Mark as started in RunGroup
+        rungroups.mark_started(&app_info.metadata.run_group, uuid);
+        
+        Ok(pid)
     }
     
     pub async fn stop_app(&self, uuid: uuid::Uuid) -> Result<(), unic0rn_data::AppError> {
@@ -120,25 +182,24 @@ impl WasmRunner {
     }
     
     pub async fn extract_python_manifest(&self, script: &[u8]) -> Result<unic0rn_data::AppManifest, String> {
-        let python_module = self.runtime_manager.get_module("python");
-        self.manifest_extractor.extract_from_python(script, python_module).await
+        self.manifest_extractor.extract_from_python(script).await
     }
     
     pub async fn start_python_app(
         &self,
-        _uuid: uuid::Uuid,
-        _repository: Arc<crate::repository::Repository>,
-        _rungroups: Arc<crate::rungroups::RunGroupManager>,
-        _completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
-        _tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
+        uuid: uuid::Uuid,
+        repository: Arc<crate::repository::Repository>,
+        rungroups: Arc<crate::rungroups::RunGroupManager>,
+        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
+        tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
-        // TODO: Implement Python app startup
-        Err(unic0rn_data::AppError::Internal("Python startup not yet implemented".to_string()))
+        // Just delegate to start_app - it handles Python apps
+        self.start_app(uuid, repository, rungroups, completion_tx, tty_output_tx).await
     }
 }
 
 /// Create Wasmtime engine with config
-fn create_engine(config: &crate::config::Config) -> Engine {
+pub fn create_engine(config: &crate::config::Config) -> Engine {
     let mut engine_config = wasmtime::Config::new();
     
     // Use configured optimization level

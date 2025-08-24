@@ -11,11 +11,13 @@ use tracing::{debug, info, warn};
 /// Extracts manifests from WASM apps and Python scripts
 pub struct ManifestExtractor {
     engine: Arc<Engine>,
+    runtime_manager: Arc<super::RuntimeManager>,
 }
 
 impl ManifestExtractor {
-    pub fn new(engine: Arc<Engine>) -> Self {
-        Self { engine }
+    pub fn new(runtime_manager: Arc<super::RuntimeManager>) -> Self {
+        let engine = Arc::new(super::create_engine(&crate::config::Config::default()));
+        Self { engine, runtime_manager }
     }
     
     /// Extract manifest from WASI app by running with UCRN_STAGE=manifest
@@ -129,7 +131,6 @@ impl ManifestExtractor {
     pub async fn extract_from_python(
         &self,
         script_content: &[u8],
-        python_module: Option<Arc<Module>>,
     ) -> Result<AppManifest, String> {
         // This would use the Python runtime to extract the manifest
         // For now, we'll parse it directly from the script
