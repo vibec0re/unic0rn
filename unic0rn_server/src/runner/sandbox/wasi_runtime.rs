@@ -23,7 +23,7 @@ impl WasiRuntimeExecutor {
         metadata: &unic0rn_data::AppMetadata,
         storage_dir: std::path::PathBuf,
         repository: Arc<crate::repository::Repository>,
-        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<Uuid>>,
+        completion_tx: Option<tokio::sync::mpsc::Sender<Uuid>>,
         tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
         info!("🐍 Executing Python script for app {} (delegating to old runner)", uuid);
@@ -32,16 +32,8 @@ impl WasiRuntimeExecutor {
         // This will be replaced with proper sandbox execution
         let old_runner = crate::runner_old::WasmRunner::new(&self.config);
         
-        // Convert to old runner's expected types
-        let completion_tx_old = completion_tx.map(|tx| {
-            let (tx_old, mut rx) = tokio::sync::mpsc::channel(1);
-            tokio::spawn(async move {
-                while let Some(uuid) = rx.recv().await {
-                    let _ = tx.send(uuid);
-                }
-            });
-            tx_old
-        });
+        // Old runner expects the same type now
+        let completion_tx_old = completion_tx;
         
         // Get script name from metadata
         let script_name = metadata.script_name.as_ref()

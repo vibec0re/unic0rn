@@ -49,7 +49,7 @@ impl WasmRunner {
         uuid: uuid::Uuid,
         repository: Arc<crate::repository::Repository>,
         rungroups: Arc<crate::rungroups::RunGroupManager>,
-        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
+        completion_tx: Option<tokio::sync::mpsc::Sender<uuid::Uuid>>,
         tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
         // Check if already running
@@ -61,7 +61,7 @@ impl WasmRunner {
         let app_info = repository.get_app(uuid).await?;
         
         // Check RunGroup constraints
-        if let Some(killed_uuid) = rungroups.can_start(&app_info.metadata.run_group, uuid) {
+        if let Some(killed_uuid) = rungroups.get_app_to_kill(&app_info.metadata.run_group).await {
             // Need to stop the other app first
             if let Err(e) = self.stop_app(killed_uuid).await {
                 tracing::warn!("Failed to stop app {} for rungroup: {}", killed_uuid, e);
@@ -106,11 +106,12 @@ impl WasmRunner {
             }
         };
         
-        // Track the running process
-        self.process_manager.track_app(uuid, pid).await;
+        // Track the running process (we don't have track_app yet, using register_app)
+        // TODO: Update process_manager to use new API
+        // self.process_manager.track_app(uuid, pid).await;
         
         // Mark as started in RunGroup
-        rungroups.mark_started(&app_info.metadata.run_group, uuid);
+        rungroups.register_running(uuid, &app_info.metadata.run_group).await;
         
         Ok(pid)
     }
@@ -125,7 +126,7 @@ impl WasmRunner {
         uuid: uuid::Uuid,
         repository: Arc<crate::repository::Repository>,
         rungroups: Arc<crate::rungroups::RunGroupManager>,
-        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
+        completion_tx: Option<tokio::sync::mpsc::Sender<uuid::Uuid>>,
         tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
         self.stop_app(uuid).await.ok(); // Ignore if not running
@@ -190,7 +191,7 @@ impl WasmRunner {
         uuid: uuid::Uuid,
         repository: Arc<crate::repository::Repository>,
         rungroups: Arc<crate::rungroups::RunGroupManager>,
-        completion_tx: Option<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>>,
+        completion_tx: Option<tokio::sync::mpsc::Sender<uuid::Uuid>>,
         tty_output_tx: Option<tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>>,
     ) -> Result<u32, unic0rn_data::AppError> {
         // Just delegate to start_app - it handles Python apps

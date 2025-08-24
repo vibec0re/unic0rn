@@ -50,7 +50,7 @@ impl ManifestExtractor {
             .env("UCRN_STAGE", "manifest")
             .stdout(stdout.clone())
             .stderr(stderr.clone())
-            .build();
+            .build_p1();
         
         let mut store = Store::new(&self.engine, wasi_ctx);
         
