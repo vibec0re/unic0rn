@@ -1,0 +1,7 @@
+
+
+* configurable websocket port (better config toml file + example)
+* refactor websockets handler (functions breakdown, decompose)
+* refactor runner (function breakdown, decompose)
+* Add app options: autorestart (with backoff),
+* Metrics export (monitoring)

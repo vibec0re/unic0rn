@@ -63,6 +63,23 @@ impl RunGroupManager {
         }
     }
     
+    pub fn from_config(groups: &[crate::config::RunGroupConfig]) -> Self {
+        let config_groups = groups.iter().map(|g| RunGroup {
+            name: g.name.clone(),
+            max_parallel: g.max_proc,
+            description: g.max_proc
+                .map(|n| format!("Max {} parallel", n))
+                .unwrap_or_else(|| "Unlimited parallel execution".to_string()),
+        }).collect();
+        
+        let config = RunGroupConfig {
+            default: "~SYS".to_string(),
+            groups: config_groups,
+        };
+        
+        Self::new(config)
+    }
+    
     pub fn from_config_file(path: &str) -> anyhow::Result<Self> {
         let content = std::fs::read_to_string(path)?;
         let toml_value: toml::Value = toml::from_str(&content)?;

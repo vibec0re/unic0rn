@@ -22,6 +22,7 @@ pub struct WasmRunner {
     running_apps: Arc<RwLock<HashMap<Uuid, RunningApp>>>,
     python_runtime: Option<Arc<Vec<u8>>>, // Cached Python WASM bytes
     python_module: Option<Arc<Module>>,   // Pre-compiled Python module for fast startup!
+    config: crate::config::Config,
 }
 
 struct RunningApp {
@@ -33,15 +34,23 @@ struct RunningApp {
 }
 
 impl WasmRunner {
-    pub fn new() -> Self {
+    pub fn new(app_config: &crate::config::Config) -> Self {
         let mut config = Config::new();
         
-        // Enable Cranelift JIT for MUCH faster startup! 🚀
-        config.cranelift_opt_level(wasmtime::OptLevel::Speed);
+        // Use configured optimization level
+        let opt_level = match app_config.runner.cranelift_optimization.as_str() {
+            "Speed" => wasmtime::OptLevel::Speed,
+            "SpeedAndSize" => wasmtime::OptLevel::SpeedAndSize,
+            "None" => wasmtime::OptLevel::None,
+            _ => wasmtime::OptLevel::Speed,
+        };
+        config.cranelift_opt_level(opt_level);
         config.strategy(wasmtime::Strategy::Cranelift);
         
-        // Enable module caching for even faster subsequent runs
-        config.cache_config_load_default().ok();
+        // Enable module caching based on config
+        if app_config.runner.enable_caching {
+            config.cache_config_load_default().ok();
+        }
         
         config.wasm_memory64(false);
         config.wasm_threads(false);
@@ -51,8 +60,9 @@ impl WasmRunner {
 
         let engine = Engine::new(&config).expect("Failed to create WASM engine");
 
-        // Try to load and precompile Python runtime
-        let (python_runtime, python_module) = match std::fs::read("unic0rn_server/runtimes/python3/python.wasm") {
+        // Try to load and precompile Python runtime from configured path
+        let python_path = app_config.runner.runtimes.join("python3/python.wasm");
+        let (python_runtime, python_module) = match std::fs::read(&python_path) {
             Ok(bytes) => {
                 info!("🐍 Loading Python runtime: {} MB", bytes.len() / 1_048_576);
                 
@@ -81,6 +91,7 @@ impl WasmRunner {
             running_apps: Arc::new(RwLock::new(HashMap::new())),
             python_runtime,
             python_module,
+            config: app_config.clone(),
         }
     }
 
@@ -693,72 +704,22 @@ impl WasmRunner {
         // No need for preopened listeners since they didn't work anyway!
 
         // Create streaming writers using AsyncStdoutStream which implements StdoutStream
-        use std::pin::Pin;
-        use std::task::{Context, Poll};
-        use tokio::io::AsyncWrite;
         use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
+        use crate::streaming::StreamWriter;
 
-        struct StreamWriter {
-            repository: Arc<crate::repository::Repository>,
-            uuid: Uuid,
-            output_type: OutputType,
-            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
-        }
-
-        impl AsyncWrite for StreamWriter {
-            fn poll_write(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-                buf: &[u8],
-            ) -> Poll<Result<usize, std::io::Error>> {
-                let data = buf.to_vec();
-                let repository = self.repository.clone();
-                let uuid = self.uuid;
-                let output_type = self.output_type.clone();
-
-                // If we have a TTY pipe, send output there for history and display
-                if let Some(ref pipe) = self.tty_pipe {
-                    pipe.send_output(data.clone());
-                    // Don't also send to repository - TTY handles display
-                } else {
-                    // No TTY - send to repository for normal display
-                    tokio::spawn(async move {
-                        debug!("🌊 STREAMING {} bytes in real-time!", data.len());
-                        repository.append_output(uuid, output_type, data).await;
-                    });
-                }
-
-                Poll::Ready(Ok(buf.len()))
-            }
-
-            fn poll_flush(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-
-            fn poll_shutdown(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-        }
-
-        let stdout_writer = StreamWriter {
-            repository: repository.clone(),
+        let stdout_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stdout,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stdout,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
 
-        let stderr_writer = StreamWriter {
-            repository: repository.clone(),
+        let stderr_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stderr,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stderr,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
 
         // Create AsyncStdoutStream wrappers for streaming output
         let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
@@ -783,20 +744,24 @@ impl WasmRunner {
             }
             builder.stdout(stdout_stream);
             builder.stderr(stderr_stream);
-            builder.inherit_env();
+            // DON'T inherit env - it can leak host paths!
+            // Only set specific env vars we need
             builder.inherit_args();
             builder.inherit_network(); // Enable network access!
             builder.allow_ip_name_lookup(true); // Allow DNS lookups
             builder.env("UCRN_STAGE", "main");
 
-            // Add storage directory if exists
-            if storage_dir.exists() {
-                debug!(
-                    "📁 Providing sandboxed filesystem access to: {:?}",
-                    storage_dir
-                );
-                builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
+            // Ensure storage directory exists and mount it
+            if !storage_dir.exists() {
+                std::fs::create_dir_all(&storage_dir)?;
+                debug!("📁 Created storage directory: {:?}", storage_dir);
             }
+            
+            debug!(
+                "📁 Providing SANDBOXED filesystem access to: {:?}",
+                storage_dir
+            );
+            builder.preopened_dir(&storage_dir, "/", DirPerms::all(), FilePerms::all())?;
 
             builder.build_p1()
         };
@@ -857,72 +822,22 @@ impl WasmRunner {
         let module = (*python_module).clone();
         
         // Create streaming writers for real-time output
-        use std::pin::Pin;
-        use std::task::{Context, Poll};
-        use tokio::io::AsyncWrite;
         use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
+        use crate::streaming::StreamWriter;
         
-        struct StreamWriter {
-            repository: Arc<crate::repository::Repository>,
-            uuid: Uuid,
-            output_type: OutputType,
-            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
-        }
-        
-        impl AsyncWrite for StreamWriter {
-            fn poll_write(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-                buf: &[u8],
-            ) -> Poll<Result<usize, std::io::Error>> {
-                let data = buf.to_vec();
-                let repository = self.repository.clone();
-                let uuid = self.uuid;
-                let output_type = self.output_type.clone();
-                
-                // If we have a TTY pipe, send output there for history and display
-                if let Some(ref pipe) = self.tty_pipe {
-                    pipe.send_output(data.clone());
-                    // Don't also send to repository - TTY handles display
-                } else {
-                    // No TTY - send to repository for normal display
-                    tokio::spawn(async move {
-                        debug!("🐍 STREAMING {} bytes from Python!", data.len());
-                        repository.append_output(uuid, output_type, data).await;
-                    });
-                }
-                
-                Poll::Ready(Ok(buf.len()))
-            }
-            
-            fn poll_flush(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-            
-            fn poll_shutdown(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-        }
-        
-        let stdout_writer = StreamWriter {
-            repository: repository.clone(),
+        let stdout_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stdout,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stdout,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
         
-        let stderr_writer = StreamWriter {
-            repository: repository.clone(),
+        let stderr_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stderr,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stderr,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
         
         let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
         let stderr_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stderr_writer));
@@ -961,12 +876,15 @@ impl WasmRunner {
         wasi_builder.preopened_dir("unic0rn_server/runtimes/python3", "/runtime",
             DirPerms::READ, FilePerms::READ)?;
         
-        // Mount app storage directory (read-write)
-        if storage_dir.exists() {
-            debug!("📁 Mounting Python app storage: {:?}", storage_dir);
-            wasi_builder.preopened_dir(&storage_dir, "/storage",
-                DirPerms::all(), FilePerms::all())?;
+        // Ensure storage directory exists and mount it
+        if !storage_dir.exists() {
+            std::fs::create_dir_all(&storage_dir)?;
+            debug!("📁 Created Python storage directory: {:?}", storage_dir);
         }
+        
+        debug!("📁 Mounting Python app storage (SANDBOXED): {:?}", storage_dir);
+        wasi_builder.preopened_dir(&storage_dir, "/storage",
+            DirPerms::all(), FilePerms::all())?;
         
         // Set Python command line args
         wasi_builder.arg("python");
@@ -1028,72 +946,22 @@ impl WasmRunner {
         info!("🚀🚀 Running WASI Preview 2 Component!");
 
         // Create streaming writers for real-time output (same as P1!)
-        use std::pin::Pin;
-        use std::task::{Context, Poll};
-        use tokio::io::AsyncWrite;
         use wasmtime_wasi::{pipe::AsyncWriteStream, AsyncStdoutStream};
+        use crate::streaming::StreamWriter;
 
-        struct StreamWriter {
-            repository: Arc<crate::repository::Repository>,
-            uuid: Uuid,
-            output_type: OutputType,
-            tty_pipe: Option<Arc<crate::tty::InteractivePipe>>,
-        }
-
-        impl AsyncWrite for StreamWriter {
-            fn poll_write(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-                buf: &[u8],
-            ) -> Poll<Result<usize, std::io::Error>> {
-                let data = buf.to_vec();
-                let repository = self.repository.clone();
-                let uuid = self.uuid;
-                let output_type = self.output_type.clone();
-
-                // If we have a TTY pipe, send output there for history and display
-                if let Some(ref pipe) = self.tty_pipe {
-                    pipe.send_output(data.clone());
-                    // Don't also send to repository - TTY handles display
-                } else {
-                    // No TTY - send to repository for normal display
-                    tokio::spawn(async move {
-                        info!("🌊 P2 STREAMING {} bytes in real-time!", data.len());
-                        repository.append_output(uuid, output_type, data).await;
-                    });
-                }
-
-                Poll::Ready(Ok(buf.len()))
-            }
-
-            fn poll_flush(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-
-            fn poll_shutdown(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<Result<(), std::io::Error>> {
-                Poll::Ready(Ok(()))
-            }
-        }
-
-        let stdout_writer = StreamWriter {
-            repository: repository.clone(),
+        let stdout_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stdout,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stdout,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
 
-        let stderr_writer = StreamWriter {
-            repository: repository.clone(),
+        let stderr_writer = StreamWriter::new(
+            repository.clone(),
             uuid,
-            output_type: OutputType::Stderr,
-            tty_pipe: interactive_pipe.clone().map(|p| Arc::new(p)),
-        };
+            OutputType::Stderr,
+            interactive_pipe.clone().map(|p| Arc::new(p)),
+        );
 
         // Create AsyncStdoutStream wrappers for streaming output
         let stdout_stream = AsyncStdoutStream::new(AsyncWriteStream::new(4096, stdout_writer));
@@ -1114,17 +982,20 @@ impl WasmRunner {
         }
         wasi_builder.stdout(stdout_stream);
         wasi_builder.stderr(stderr_stream);
-        wasi_builder.inherit_env();
+        // DON'T inherit env - it can leak host paths!
         wasi_builder.env("UCRN_STAGE", "main");
         wasi_builder.inherit_args();
         wasi_builder.inherit_network();
 
-        // Add storage directory if exists
-        if storage_dir.exists() {
-            use wasmtime_wasi::{DirPerms, FilePerms};
-            debug!("📁 Providing filesystem access to: {:?}", storage_dir);
-            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())?;
+        // Ensure storage directory exists and mount it (SANDBOXED!)
+        if !storage_dir.exists() {
+            std::fs::create_dir_all(&storage_dir)?;
+            debug!("📁 Created storage directory: {:?}", storage_dir);
         }
+        
+        use wasmtime_wasi::{DirPerms, FilePerms};
+        debug!("📁 Providing SANDBOXED filesystem access to: {:?}", storage_dir);
+        wasi_builder.preopened_dir(&storage_dir, "/", DirPerms::all(), FilePerms::all())?;
 
         let wasi_ctx = wasi_builder.build_p1();
 
@@ -1301,14 +1172,18 @@ impl WasmRunner {
         wasi_builder.stderr(stderr_pipe.clone());
         
         wasi_builder.env("UCRN_STAGE", "main");
-        wasi_builder.inherit_env();
+        // DON'T inherit env - it can leak host paths!
 
-        // Add storage directory if exists
-        if storage_dir.exists() {
-            debug!("📁 Providing interactive filesystem access to: {:?}", storage_dir);
-            wasi_builder.preopened_dir(storage_dir, "/", DirPerms::all(), FilePerms::all())
-                .map_err(|e| AppError::Internal(format!("Failed to preopen dir: {}", e)))?;
+        // Ensure storage directory exists and mount it (SANDBOXED!)
+        if !storage_dir.exists() {
+            std::fs::create_dir_all(&storage_dir)
+                .map_err(|e| AppError::Internal(format!("Failed to create storage dir: {}", e)))?;
+            debug!("📁 Created storage directory: {:?}", storage_dir);
         }
+        
+        debug!("📁 Providing SANDBOXED interactive filesystem access to: {:?}", storage_dir);
+        wasi_builder.preopened_dir(&storage_dir, "/", DirPerms::all(), FilePerms::all())
+            .map_err(|e| AppError::Internal(format!("Failed to preopen dir: {}", e)))?;
 
         let wasi_ctx = wasi_builder.build_p1();
         let mut store = Store::new(&engine, wasi_ctx);

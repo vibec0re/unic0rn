@@ -1,0 +1,57 @@
+# 🦄 Unic0rn Server Configuration
+# Copy this file to server.toml and customize as needed
+
+[server]
+# Server bind address
+host = "0.0.0.0"
+
+# HTTP/WebSocket port
+port = 3030
+
+# Repository path for storing uploaded apps
+repository_path = "./repository"
+
+[runner]
+# Memory limit for WASM apps (in MB)
+memory_limit_mb = 100
+
+# Maximum execution time before timeout (in seconds)
+execution_timeout_seconds = 300
+
+# Cranelift optimization level: "Speed", "SpeedAndSize", or "None"
+cranelift_optimization = "Speed"
+
+# Enable WASM module caching
+enable_caching = true
+
+# Path to runtime binaries (Python, etc.)
+runtimes = "./unic0rn_server/runtimes"
+
+# RunGroups define execution constraints for apps
+[[rungroups]]
+# System group - unlimited parallel execution
+name = "~SYS"
+# max_proc not set = unlimited
+
+[[rungroups]]
+# Display group - single app at a time
+name = "~DISP"
+max_proc = 1
+
+[[rungroups]]
+# Stairs group - sequential execution
+name = "~STAIRS"
+max_proc = 1
+
+[metrics]
+# Enable Prometheus/OpenMetrics endpoint at /metrics
+enable = true
+
+# Environment Variable Overrides:
+# UNIC0RN_CONFIG - Path to config file (default: server.toml)
+# UNIC0RN_SERVER_HOST - Override server.host
+# UNIC0RN_SERVER_PORT - Override server.port
+# UNIC0RN_REPOSITORY_PATH - Override server.repository_path
+# UNIC0RN_MEMORY_LIMIT_MB - Override runner.memory_limit_mb
+# UNIC0RN_EXECUTION_TIMEOUT_SECONDS - Override runner.execution_timeout_seconds
+# UNIC0RN_METRICS_ENABLE - Override metrics.enable (true/false)

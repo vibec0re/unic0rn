@@ -1,6 +1,8 @@
+mod config;
 mod repository;
 mod runner;
 mod rungroups;
+mod streaming;
 mod tty;
 mod websocket;
 
@@ -11,6 +13,7 @@ use tower_http::cors::CorsLayer;
 use tracing::info;
 use tracing_subscriber;
 
+use config::Config;
 use repository::Repository;
 use runner::WasmRunner;
 use rungroups::RunGroupManager;
@@ -18,6 +21,7 @@ use websocket::handle_websocket;
 
 #[derive(Clone)]
 pub struct AppState {
+    pub config: Arc<Config>,
     pub repository: Arc<Repository>,
     pub runner: Arc<WasmRunner>,
     pub rungroups: Arc<RunGroupManager>,
@@ -31,34 +35,43 @@ async fn main() -> anyhow::Result<()> {
         .with_line_number(true)
         .init();
 
-    let runner = Arc::new(WasmRunner::new());
-    let repository = Repository::new("./repository", runner.clone()).await?;
+    // Load configuration
+    let config = Config::load()?;
+    config.validate()?;
+    info!("🔧 Loaded configuration from server.toml (or defaults)");
     
-    // Load RunGroups config (or use defaults if not found)
-    let rungroups = match RunGroupManager::from_config_file("unic0rn.toml") {
-        Ok(manager) => {
-            info!("✅ Loaded RunGroups from unic0rn.toml");
-            Arc::new(manager)
-        }
-        Err(e) => {
-            info!("⚠️ No unic0rn.toml found or invalid: {}, using defaults", e);
-            Arc::new(RunGroupManager::default())
-        }
-    };
+    let runner = Arc::new(WasmRunner::new(&config));
+    let repository = Repository::new(&config.server.repository_path, runner.clone()).await?;
+    
+    // Create RunGroups from config
+    let rungroups = Arc::new(RunGroupManager::from_config(&config.rungroups));
+    info!("✅ Initialized {} RunGroups", config.rungroups.len());
 
     let app_state = AppState {
+        config: Arc::new(config.clone()),
         repository: Arc::new(repository),
         runner,
         rungroups,
     };
 
-    let app = Router::new()
+    let mut routes = Router::new()
         .route("/ws", get(ws_handler))
-        .route("/health", get(health))
+        .route("/health", get(health));
+    
+    // Add metrics endpoint if enabled
+    if config.metrics.enable {
+        routes = routes.route("/metrics", get(metrics_handler));
+        info!("📊 Metrics endpoint enabled at /metrics");
+    }
+    
+    let app = routes
         .layer(CorsLayer::permissive())
         .with_state(app_state);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], 3030));
+    let addr = SocketAddr::from((
+        config.server.host.parse::<std::net::IpAddr>()?,
+        config.server.port,
+    ));
     info!("🚀 WebRunner server starting on {}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -76,4 +89,9 @@ async fn ws_handler(
 
 async fn health() -> &'static str {
     "OK"
+}
+
+async fn metrics_handler() -> &'static str {
+    // TODO: Implement real Prometheus metrics in Phase 5
+    "# HELP unic0rn_up Server is up\n# TYPE unic0rn_up gauge\nunic0rn_up 1\n"
 }
