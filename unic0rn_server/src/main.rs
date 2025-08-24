@@ -2,6 +2,7 @@ mod config;
 mod repository;
 mod runner;
 mod rungroups;
+mod runtime_detection;
 mod streaming;
 mod tty;
 mod websocket;

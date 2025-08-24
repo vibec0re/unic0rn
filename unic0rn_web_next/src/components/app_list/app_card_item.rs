@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use uuid::Uuid;
-use unic0rn_data::{AppInfo, AppStatus};
+use unic0rn_data::{AppInfo, AppStatus, RuntimeSelection};
 use unic0rn_data::ResourceStats as AppMetrics;
 
 #[derive(Properties, Clone)]
@@ -57,11 +57,7 @@ pub fn app_card_item(props: &AppCardItemProps) -> Html {
                 <div class="app-card-info">
                     <div class={if props.is_selected { "app-card-name selected" } else { "app-card-name" }}>
                         {&props.app.metadata.about.name}
-                        {if matches!(props.app.metadata.runtime_type, unic0rn_data::RuntimeType::PythonScript) {
-                            html! { <span class="app-card-python-icon">{"🐍"}</span> }
-                        } else {
-                            html! {}
-                        }}
+                        {render_runtime_badge(&props.app.metadata.runtime_selection)}
                     </div>
                     <div class="app-card-author">
                         {format!("by {}", &props.app.metadata.about.author)}
@@ -95,5 +91,16 @@ fn format_runtime(runtime_secs: u64) -> String {
         format!("{}m{}s", runtime_secs / 60, runtime_secs % 60)
     } else {
         format!("{}h{}m", runtime_secs / 3600, (runtime_secs % 3600) / 60)
+    }
+}
+
+fn render_runtime_badge(runtime: &RuntimeSelection) -> Html {
+    let icon = runtime.icon();
+    let title = runtime.display_name();
+    
+    html! {
+        <span class="app-card-runtime-icon" title={title}>
+            {icon}
+        </span>
     }
 }

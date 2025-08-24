@@ -75,6 +75,9 @@ impl Repository {
     ) -> Result<Uuid, AppError> {
         // Validate it's a WASI module
         Self::validate_wasi_module(&wasm)?;
+        
+        // Auto-detect runtime for WASM (it's native!)
+        metadata.runtime_selection = unic0rn_data::RuntimeSelection::Native;
 
         // Extract manifest from WASI app using UCRN_STAGE=manifest
         match self.runner.extract_manifest(&wasm).await {
@@ -168,6 +171,11 @@ impl Repository {
         metadata.runtime_type = RuntimeType::PythonScript;
         metadata.script_name = Some(script_name.clone());
         metadata.about.contact = manifest.contact;
+        
+        // Set runtime selection for Python
+        metadata.runtime_selection = unic0rn_data::RuntimeSelection::Python {
+            version: "3.13".to_string(),
+        };
         
         // Set RunGroup if provided
         if let Some(group) = run_group {

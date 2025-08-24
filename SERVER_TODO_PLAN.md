@@ -114,37 +114,91 @@ async fn handle_client_message(msg: ClientMessage, session: &mut Session) -> Res
 ### Phase 3: Runner Refactoring 🏃
 **Priority: MEDIUM | Timeline: 2-3 days**
 
-#### 3.1 Module Structure
+#### 3.1 Architecture Overview 🏗️
+**KEY INSIGHT**: Python (and other interpreters) run ON TOP of WASI, not separately!
+
+```
+┌─────────────────────────────────────────────────┐
+│             Unic0rn Server                       │
+├─────────────────────────────────────────────────┤
+│                WasmRunner                        │
+├─────────────────────────────────────────────────┤
+│           Wasmtime WASI Runtime                  │
+├──────────────┬──────────────┬──────────────────┤
+│  Native WASM │ python.wasm  │   ruby.wasm      │
+│   (.wasm)    │  + script.py │   + script.rb    │
+├──────────────┴──────────────┴──────────────────┤
+│        Sandboxed Filesystem & Resources         │
+└─────────────────────────────────────────────────┘
+```
+
+- **Native WASM**: Direct execution on WASI runtime
+- **Python**: CPython interpreter compiled to WASM (28MB) executes .py scripts  
+- **Future**: ruby.wasm, node.wasm, etc. - all running on same WASI sandbox!
+
+All apps get the same security guarantees - filesystem sandboxing, resource limits, etc!
+
+#### 3.2 Module Structure
 ```rust
 runner/
 ├── mod.rs                  # WasmRunner facade (200 lines)
-├── config.rs              # Runtime configuration
+├── engine.rs              # Wasmtime engine configuration
+├── process_manager.rs     # Track running apps & lifecycle
 ├── runtimes/
-│   ├── wasi_p1.rs        # WASI Preview 1 
-│   ├── wasi_p2.rs        # WASI P2 Components
-│   └── python.rs         # Python runtime
-├── streaming.rs           # Common StreamWriter
-├── metrics.rs            # Real resource metrics
-└── manifest.rs           # Manifest extraction
+│   ├── mod.rs            # Runtime registry & detection
+│   ├── wasi_native.rs    # Direct WASI P1/P2 execution
+│   └── wasi_interpreter.rs # Python/Ruby/etc on WASI
+├── manifest_extractor.rs  # Extract manifests from all app types
+└── metrics.rs            # Real resource monitoring
 ```
 
-#### 3.2 Key Refactorings
-- [ ] Extract common `StreamWriter` (DRY!)
-- [ ] Create `RuntimeConfig` struct
-- [ ] Implement `Runtime` trait for each type
-- [ ] Move Wasmtime config to config module
-- [ ] Add real resource monitoring
-- [ ] Simplify error handling
+#### 3.3 Key Refactorings
+- [x] Extract common `StreamWriter` (DONE in Phase 2!)
+- [ ] Create `ProcessManager` for tracking running apps
+- [ ] Extract manifest extraction logic to dedicated module
+- [ ] Move Wasmtime engine config to engine.rs
+- [ ] Add runtime discovery from config paths (runtimes/python3/, etc)
+- [ ] Implement proper resource cleanup
+- [ ] Unify WASI setup for all runtime types
 
-#### 3.3 Runtime Trait
+#### 3.4 Runtime Design
 ```rust
-#[async_trait]
-trait Runtime {
-    async fn run(&self, config: RuntimeConfig) -> Result<RunHandle>;
-    async fn stop(&self, handle: RunHandle) -> Result<()>;
-    fn detect_type(bytes: &[u8]) -> Option<RuntimeType>;
+// All runtimes use WASI as the base execution environment!
+enum RuntimeType {
+    WasiNative,      // Direct .wasm execution
+    WasiPython,      // python.wasm interpreter + .py script
+    WasiRuby,        // ruby.wasm interpreter + .rb script (future)
+    WasiNode,        // node.wasm interpreter + .js script (future)
+}
+
+struct RuntimeManager {
+    engine: Engine,
+    interpreters: HashMap<String, Arc<Module>>, // Precompiled interpreters
+}
+
+impl RuntimeManager {
+    // Precompile interpreters at startup for fast execution
+    async fn load_interpreters(&mut self, runtime_dir: &Path) {
+        // Load python.wasm, ruby.wasm, etc.
+        // Compile once, use many times!
+    }
+    
+    async fn execute(&self, app_type: RuntimeType, ...) -> Result<()> {
+        match app_type {
+            WasiNative => self.run_native_wasm(...),
+            WasiPython => self.run_interpreter("python", script, ...),
+            // All use same WASI sandbox!
+        }
+    }
 }
 ```
+
+#### 3.5 Benefits of WASI-based Architecture
+- **Unified sandboxing**: All languages get same filesystem/network isolation
+- **Consistent resource limits**: Memory, CPU, storage limits apply to all
+- **Single runtime to maintain**: Just Wasmtime, no Docker/containers needed
+- **Fast startup**: Precompiled interpreter modules start instantly
+- **Portable**: Interpreters are just WASM files, work anywhere WASI runs
 
 ---
 

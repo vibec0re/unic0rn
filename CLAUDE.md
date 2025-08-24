@@ -4,7 +4,14 @@
 
 ### 🚀 Start Server
 ```bash
+# Default config (port 3030)
 cargo run --bin unic0rn_server
+
+# With environment overrides
+UNIC0RN_SERVER_PORT=8080 cargo run --bin unic0rn_server
+
+# With custom config file
+cargo run --bin unic0rn_server -- --config my-server.toml
 ```
 
 ### 📦 Build WASI P2 Component

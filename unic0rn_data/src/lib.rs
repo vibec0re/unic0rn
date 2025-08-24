@@ -57,6 +57,43 @@ pub enum RuntimeType {
     PythonScript,    // Python via WASI Python runtime
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum RuntimeSelection {
+    Native,                         // Direct WASM execution
+    Python { version: String },     // Python interpreter
+    Ruby { version: String },       // Ruby interpreter  
+    Node { version: String },       // Node.js runtime
+    Auto,                           // Auto-detect (default)
+}
+
+impl Default for RuntimeSelection {
+    fn default() -> Self {
+        RuntimeSelection::Auto
+    }
+}
+
+impl RuntimeSelection {
+    pub fn display_name(&self) -> String {
+        match self {
+            RuntimeSelection::Native => "Native WASM".to_string(),
+            RuntimeSelection::Python { version } => format!("Python {}", version),
+            RuntimeSelection::Ruby { version } => format!("Ruby {}", version),
+            RuntimeSelection::Node { version } => format!("Node.js {}", version),
+            RuntimeSelection::Auto => "Auto-detect".to_string(),
+        }
+    }
+    
+    pub fn icon(&self) -> &str {
+        match self {
+            RuntimeSelection::Native => "⚡",
+            RuntimeSelection::Python { .. } => "🐍",
+            RuntimeSelection::Ruby { .. } => "💎",
+            RuntimeSelection::Node { .. } => "🟢",
+            RuntimeSelection::Auto => "🤖",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppMetadata {
     pub uuid: Uuid,
@@ -65,6 +102,8 @@ pub struct AppMetadata {
     pub updated_at: DateTime<Utc>,
     pub runtime: RuntimeConfig,
     pub runtime_type: RuntimeType,
+    #[serde(default)]
+    pub runtime_selection: RuntimeSelection, // NEW: User-selectable runtime
     pub script_name: Option<String>, // For Python apps
     #[serde(default = "default_run_group")]
     pub run_group: String, // RunGroup assignment (default: ~SYS)
@@ -175,6 +214,24 @@ pub enum ServerMessage {
         started_uuid: Uuid,
         group: String,
     },
+    // Runtime messages
+    AvailableRuntimes {
+        runtimes: Vec<RuntimeInfo>,
+    },
+    RuntimeUpdated {
+        uuid: Uuid,
+        runtime: RuntimeSelection,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeInfo {
+    pub name: String,          // "python"
+    pub display_name: String,  // "Python 3.13"
+    pub icon: String,          // "🐍"
+    pub version: String,       // "3.13"
+    pub size_mb: u64,         // 28
+    pub available: bool,       // Is it installed?
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -234,6 +291,12 @@ pub enum ClientMessage {
         group: String,
     },
     ListRunGroups,
+    // Runtime management
+    UpdateRuntime {
+        uuid: Uuid,
+        runtime: RuntimeSelection,
+    },
+    ListAvailableRuntimes,
     SubscribeToApp {
         uuid: Uuid,
     },
@@ -380,6 +443,7 @@ impl AppMetadata {
             updated_at: now,
             runtime: RuntimeConfig::default(),
             runtime_type: RuntimeType::WasmModule, // Default to WASM
+            runtime_selection: RuntimeSelection::Auto, // Default to auto-detect
             script_name: None,
             run_group: "~SYS".to_string(), // Default to ~SYS (unlimited)
         }
