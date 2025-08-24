@@ -107,6 +107,8 @@ pub struct AppMetadata {
     pub script_name: Option<String>, // For Python apps
     #[serde(default = "default_run_group")]
     pub run_group: String, // RunGroup assignment (default: ~SYS)
+    #[serde(default)]
+    pub options: AppOptions, // App execution options (restart policy, etc)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +118,53 @@ pub struct RuntimeConfig {
     pub capabilities: Vec<String>,
     pub auto_restart: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppOptions {
+    #[serde(default)]
+    pub restart_policy: RestartPolicy,
+    #[serde(default = "default_max_restarts")]
+    pub max_restarts: u32,
+    #[serde(default = "default_restart_delay_ms")]
+    pub restart_delay_ms: u64,
+    #[serde(default)]
+    pub exponential_backoff: bool,
+    #[serde(default = "default_max_backoff_ms")]
+    pub max_backoff_ms: u64,
+    #[serde(default)]
+    pub restart_on_failure_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum RestartPolicy {
+    Never,      // Never restart
+    OnFailure,  // Restart only on crash
+    Always,     // Always restart (even on success)
+    Unless,     // Restart unless explicitly stopped
+}
+
+impl Default for RestartPolicy {
+    fn default() -> Self {
+        RestartPolicy::Never
+    }
+}
+
+impl Default for AppOptions {
+    fn default() -> Self {
+        Self {
+            restart_policy: RestartPolicy::Never,
+            max_restarts: 3,
+            restart_delay_ms: 1000,
+            exponential_backoff: true,
+            max_backoff_ms: 30000,
+            restart_on_failure_only: true,
+        }
+    }
+}
+
+fn default_max_restarts() -> u32 { 3 }
+fn default_restart_delay_ms() -> u64 { 1000 }
+fn default_max_backoff_ms() -> u64 { 30000 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AppStatus {
@@ -356,6 +405,10 @@ pub struct AppInfo {
     pub status: AppStatus,
     #[serde(default)]
     pub output_history: Vec<OutputLine>,
+    #[serde(default)]
+    pub restart_count: u32,  // Track how many times app has been restarted
+    #[serde(default)]
+    pub last_restart: Option<DateTime<Utc>>, // When was the last restart
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -446,6 +499,7 @@ impl AppMetadata {
             runtime_selection: RuntimeSelection::Auto, // Default to auto-detect
             script_name: None,
             run_group: "~SYS".to_string(), // Default to ~SYS (unlimited)
+            options: AppOptions::default(),
         }
     }
 }

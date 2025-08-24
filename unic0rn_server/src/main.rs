@@ -1,5 +1,6 @@
 mod config;
 mod repository;
+mod restart_manager;
 mod runner;  // New modular runner!
 mod runner_old;  // Keep old runner temporarily for migration
 mod rungroups;
@@ -17,6 +18,7 @@ use tracing_subscriber;
 
 use config::Config;
 use repository::Repository;
+use restart_manager::RestartManager;
 use runner::WasmRunner;  // Use new modular runner!
 use rungroups::RunGroupManager;
 use websocket::handle_websocket;
@@ -27,6 +29,7 @@ pub struct AppState {
     pub repository: Arc<Repository>,
     pub runner: Arc<WasmRunner>,
     pub rungroups: Arc<RunGroupManager>,
+    pub restart_manager: Arc<RestartManager>,
 }
 
 #[tokio::main]
@@ -54,6 +57,7 @@ async fn main() -> anyhow::Result<()> {
         repository: Arc::new(repository),
         runner,
         rungroups,
+        restart_manager: Arc::new(RestartManager::new()),
     };
 
     let mut routes = Router::new()

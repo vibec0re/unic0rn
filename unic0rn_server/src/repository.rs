@@ -65,6 +65,8 @@ impl Repository {
             metadata,
             status: AppStatus::Stopped,
             output_history: Vec::new(),
+            restart_count: 0,
+            last_restart: None,
         })
     }
 
@@ -126,6 +128,8 @@ impl Repository {
             metadata,
             status: AppStatus::Stopped,
             output_history: Vec::new(),
+            restart_count: 0,
+            last_restart: None,
         };
 
         self.apps.insert(uuid, info);
@@ -216,6 +220,8 @@ impl Repository {
             metadata,
             status: AppStatus::Stopped,
             output_history: Vec::new(),
+            restart_count: 0,
+            last_restart: None,
         };
         
         self.apps.insert(uuid, info);
@@ -387,6 +393,13 @@ impl Repository {
                 entry.status = status;
             })
             .ok_or(AppError::NotFound(uuid))
+    }
+    
+    pub async fn update_restart_info(&self, uuid: Uuid, restart_count: u32) {
+        if let Some(mut entry) = self.apps.get_mut(&uuid) {
+            entry.restart_count = restart_count;
+            entry.last_restart = Some(Utc::now());
+        }
     }
 
     fn app_dir(&self, uuid: Uuid) -> PathBuf {

@@ -71,7 +71,7 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
         }
     });
     
-    // Completion task - handles app completion events
+    // Completion task - handles app completion events and triggers auto-restart
     let completion_task = tokio::spawn({
         let tx = tx.clone();
         let state = state.clone();
@@ -80,12 +80,27 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
                 // Unregister from RunGroups when app completes
                 state.rungroups.unregister(uuid).await;
                 
+                // Determine stop reason (TODO: track actual reason from runner)
+                let stop_reason = StopReason::UserRequested; // Default for now
+                
                 // Update status to stopped
                 let _ = state.repository.update_status(uuid, AppStatus::Stopped);
                 let _ = tx.send(ServerMessage::AppStopped {
                     uuid,
-                    reason: StopReason::UserRequested,
+                    reason: stop_reason.clone(),
                 }).await;
+                
+                // Trigger restart manager to check if app should be restarted
+                let restart_state = state.clone();
+                tokio::spawn(async move {
+                    restart_state.restart_manager.handle_app_completion(
+                        uuid,
+                        stop_reason,
+                        restart_state.repository.clone(),
+                        restart_state.runner.clone(),
+                        restart_state.rungroups.clone(),
+                    ).await;
+                });
             }
         }
     });
