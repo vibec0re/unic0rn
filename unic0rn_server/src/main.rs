@@ -1,8 +1,7 @@
 mod config;
 mod repository;
 mod restart_manager;
-mod runner;  // New modular runner!
-mod runner_old;  // Keep old runner temporarily for migration
+mod runner;  // Modular runner with sandbox executors!
 mod rungroups;
 mod runtime_detection;
 mod streaming;
