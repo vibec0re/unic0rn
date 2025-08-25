@@ -211,6 +211,33 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     })}
                                 </select>
                             </div>
+                            
+                            // Auto-restart checkbox
+                            <div class="controls-auto-restart" style="margin-top: 0.5rem;">
+                                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--cyber-cyan);">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={app.metadata.options.auto_restart}
+                                        onchange={
+                                            let ws_ctx = ws_ctx.clone();
+                                            let meta = app.metadata.clone();
+                                            Callback::from(move |e: Event| {
+                                                if let Ok(input) = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>() {
+                                                    let mut updated_meta = meta.clone();
+                                                    updated_meta.options.auto_restart = input.checked();
+                                                    ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                        ClientMessage::SetMetadata { uuid, meta: updated_meta }
+                                                    ));
+                                                }
+                                            })
+                                        }
+                                        style="width: 1rem; height: 1rem;"
+                                    />
+                                    <span style="text-transform: uppercase; font-size: 0.9rem;">
+                                        {"AUTO-RESTART"}
+                                    </span>
+                                </label>
+                            </div>
                         </div>
                         
                         // File Manager component

@@ -259,19 +259,19 @@ export function run_app() {
 }
 
 function __wbg_adapter_42(arg0, arg1, arg2) {
-    wasm.closure1546_externref_shim(arg0, arg1, arg2);
+    wasm.closure1556_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_45(arg0, arg1, arg2) {
-    wasm.closure1602_externref_shim(arg0, arg1, arg2);
+    wasm.closure1612_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_48(arg0, arg1, arg2) {
-    wasm.closure1604_externref_shim(arg0, arg1, arg2);
+    wasm.closure1614_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_51(arg0, arg1, arg2) {
-    wasm.closure1606_externref_shim(arg0, arg1, arg2);
+    wasm.closure1616_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_54(arg0, arg1) {
@@ -279,11 +279,11 @@ function __wbg_adapter_54(arg0, arg1) {
 }
 
 function __wbg_adapter_57(arg0, arg1, arg2) {
-    wasm.closure1620_externref_shim(arg0, arg1, arg2);
+    wasm.closure1630_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_60(arg0, arg1, arg2) {
-    wasm.closure1639_externref_shim(arg0, arg1, arg2);
+    wasm.closure1649_externref_shim(arg0, arg1, arg2);
 }
 
 const __wbindgen_enum_BinaryType = ["blob", "arraybuffer"];
@@ -351,6 +351,10 @@ function __wbg_get_imports() {
     }, arguments) };
     imports.wbg.__wbg_cancelBubble_2e66f509cdea4d7e = function(arg0) {
         const ret = arg0.cancelBubble;
+        return ret;
+    };
+    imports.wbg.__wbg_checked_0591091c28a685f0 = function(arg0) {
+        const ret = arg0.checked;
         return ret;
     };
     imports.wbg.__wbg_childNodes_c4423003f3a9441f = function(arg0) {
@@ -1082,32 +1086,32 @@ function __wbg_get_imports() {
         const ret = false;
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper17038 = function(arg0, arg1, arg2) {
-        const ret = makeClosure(arg0, arg1, 1547, __wbg_adapter_42);
+    imports.wbg.__wbindgen_closure_wrapper17072 = function(arg0, arg1, arg2) {
+        const ret = makeClosure(arg0, arg1, 1557, __wbg_adapter_42);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper18670 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1603, __wbg_adapter_45);
+    imports.wbg.__wbindgen_closure_wrapper18704 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1613, __wbg_adapter_45);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper18672 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1605, __wbg_adapter_48);
+    imports.wbg.__wbindgen_closure_wrapper18706 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1615, __wbg_adapter_48);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper18674 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1607, __wbg_adapter_51);
+    imports.wbg.__wbindgen_closure_wrapper18708 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1617, __wbg_adapter_51);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper18795 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1617, __wbg_adapter_54);
+    imports.wbg.__wbindgen_closure_wrapper18829 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1627, __wbg_adapter_54);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper18864 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1621, __wbg_adapter_57);
+    imports.wbg.__wbindgen_closure_wrapper18898 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1631, __wbg_adapter_57);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper19367 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1640, __wbg_adapter_60);
+    imports.wbg.__wbindgen_closure_wrapper19401 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1650, __wbg_adapter_60);
         return ret;
     };
     imports.wbg.__wbindgen_debug_string = function(arg0, arg1) {

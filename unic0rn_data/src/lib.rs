@@ -133,6 +133,8 @@ pub struct AppOptions {
     pub max_backoff_ms: u64,
     #[serde(default)]
     pub restart_on_failure_only: bool,
+    #[serde(default)]
+    pub auto_restart: bool, // Auto-restart even on successful exit (return code 0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -158,6 +160,7 @@ impl Default for AppOptions {
             exponential_backoff: true,
             max_backoff_ms: 30000,
             restart_on_failure_only: true,
+            auto_restart: false,
         }
     }
 }
@@ -430,6 +433,7 @@ pub enum StopReason {
     Timeout,
     Crashed(String),
     MemoryExceeded,
+    NormalExit,  // App exited normally (return code 0)
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

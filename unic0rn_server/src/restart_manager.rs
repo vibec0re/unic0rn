@@ -36,16 +36,26 @@ impl RestartManager {
         options: &AppOptions,
         stop_reason: &StopReason,
     ) -> bool {
-        // Check restart policy
-        let should_restart = match options.restart_policy {
-            RestartPolicy::Never => false,
-            RestartPolicy::OnFailure => matches!(stop_reason, StopReason::Crashed(_)),
-            RestartPolicy::Always => true,
-            RestartPolicy::Unless => !matches!(stop_reason, StopReason::UserRequested),
-        };
-        
-        if !should_restart {
-            return false;
+        // Check if auto-restart is enabled (overrides policy for normal exits)
+        if options.auto_restart {
+            // Auto-restart is enabled - restart unless user explicitly stopped it
+            if matches!(stop_reason, StopReason::UserRequested) {
+                return false;
+            }
+            // For auto-restart, we restart on ALL other reasons (success, crash, timeout, etc)
+            info!("🔄 Auto-restart enabled for app {}, will restart", uuid);
+        } else {
+            // Check restart policy normally
+            let should_restart = match options.restart_policy {
+                RestartPolicy::Never => false,
+                RestartPolicy::OnFailure => matches!(stop_reason, StopReason::Crashed(_)),
+                RestartPolicy::Always => true,
+                RestartPolicy::Unless => !matches!(stop_reason, StopReason::UserRequested),
+            };
+            
+            if !should_restart {
+                return false;
+            }
         }
         
         // Check if we've hit max restarts

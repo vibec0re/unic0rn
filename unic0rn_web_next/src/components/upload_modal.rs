@@ -18,6 +18,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
     let rungroup_ctx = use_rungroup_context();
     let is_dragging = use_state(|| false);
     let is_uploading = use_state(|| false);
+    let auto_restart = use_state(|| false);
     
     if !props.show {
         return html! {};
@@ -51,6 +52,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
         let rungroup_ctx = rungroup_ctx.clone();
         let on_close = props.on_close.clone();
         let updating_app = props.updating_app;
+        let auto_restart_enabled = *auto_restart;
         
         Callback::from(move |e: DragEvent| {
             e.prevent_default();
@@ -146,7 +148,10 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                                     "~SYS".to_string()
                                                 }
                                             },
-                                            options: Default::default(),  // Use default AppOptions
+                                            options: unic0rn_data::AppOptions {
+                                                auto_restart: auto_restart_enabled,
+                                                ..Default::default()
+                                            },
                                         };
                                         
                                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
@@ -176,6 +181,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
         let rungroup_ctx = rungroup_ctx.clone();
         let on_close = props.on_close.clone();
         let updating_app = props.updating_app;
+        let auto_restart_enabled = *auto_restart;
         
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
@@ -266,7 +272,10 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                                 "~SYS".to_string()
                                             }
                                         },
-                                        options: Default::default(),  // Use default AppOptions
+                                        options: unic0rn_data::AppOptions {
+                                            auto_restart: auto_restart_enabled,
+                                            ..Default::default()
+                                        },
                                     };
                                     
                                     ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
@@ -352,6 +361,26 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                         </div>
                     }
                 }}
+                
+                <div class="upload-modal-options" style="padding: 1rem; border-top: 1px solid var(--grid-lines);">
+                    <label class="upload-modal-checkbox" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--cyber-cyan);">
+                        <input 
+                            type="checkbox" 
+                            checked={*auto_restart}
+                            onchange={Callback::from({
+                                let auto_restart = auto_restart.clone();
+                                move |e: Event| {
+                                    let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                    auto_restart.set(input.checked());
+                                }
+                            })}
+                            style="width: 1.2rem; height: 1.2rem;"
+                        />
+                        <span style="text-transform: uppercase; font-weight: 600;">
+                            {"[AUTO-RESTART] - App will restart automatically after exit"}
+                        </span>
+                    </label>
+                </div>
                 
                 <div class="upload-modal-footer">
                     <label class="cyber-btn primary upload-modal-file-label">

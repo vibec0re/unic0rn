@@ -80,7 +80,8 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
                 state.rungroups.unregister(uuid).await;
                 
                 // Determine stop reason (TODO: track actual reason from runner)
-                let stop_reason = StopReason::UserRequested; // Default for now
+                // For now, assume normal exit unless explicitly stopped by user
+                let stop_reason = StopReason::NormalExit; // App completed normally
                 
                 // Update status to stopped
                 let _ = state.repository.update_status(uuid, AppStatus::Stopped);
