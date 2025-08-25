@@ -78,6 +78,7 @@ impl WasmRunner {
                 let executor = sandbox::WasiRuntimeExecutor::new(
                     self.engine.clone(),
                     self.config.clone(),
+                    self.process_manager.clone(),
                 );
                 executor.execute_python(
                     uuid,
@@ -94,6 +95,7 @@ impl WasmRunner {
                 let executor = sandbox::WasiNativeExecutor::new(
                     self.engine.clone(),
                     self.config.clone(),
+                    self.process_manager.clone(),
                 );
                 executor.execute(
                     uuid,
@@ -159,10 +161,10 @@ impl WasmRunner {
     }
     
     pub async fn send_tty_input(&self, uuid: uuid::Uuid, data: &[u8]) -> Result<(), unic0rn_data::AppError> {
-        if let Some(mut pipe) = self.process_manager.get_tty_pipe(&uuid).await {
-            use std::io::Write;
-            pipe.write_all(data)
-                .map_err(|e| unic0rn_data::AppError::Internal(format!("TTY write failed: {}", e)))?;
+        if let Some(pipe) = self.process_manager.get_tty_pipe(&uuid).await {
+            // Use send_input to send data TO the WASI app (not write_all which sends OUTPUT)
+            pipe.send_input(data)
+                .map_err(|e| unic0rn_data::AppError::Internal(format!("TTY input failed: {}", e)))?;
             Ok(())
         } else {
             Err(unic0rn_data::AppError::NotFound(uuid))

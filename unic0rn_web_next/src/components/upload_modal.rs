@@ -146,6 +146,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                                     "~SYS".to_string()
                                                 }
                                             },
+                                            options: Default::default(),  // Use default AppOptions
                                         };
                                         
                                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
@@ -265,6 +266,7 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                                 "~SYS".to_string()
                                             }
                                         },
+                                        options: Default::default(),  // Use default AppOptions
                                     };
                                     
                                     ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(

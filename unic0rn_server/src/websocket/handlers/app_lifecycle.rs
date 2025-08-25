@@ -150,8 +150,8 @@ pub async fn delete_app(
     state.rungroups.unregister(uuid).await;
     
     // Clean up subscriptions
-    session.subscriptions.unsubscribe_output(&uuid);
-    session.subscriptions.unsubscribe_metrics(&uuid);
+    session.subscriptions.unsubscribe_output(&uuid).await;
+    session.subscriptions.unsubscribe_metrics(&uuid).await;
     
     // Delete from repository
     match state.repository.delete_app(uuid).await {

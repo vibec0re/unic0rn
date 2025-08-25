@@ -23,6 +23,7 @@ pub struct WasmRunner {
     python_runtime: Option<Arc<Vec<u8>>>, // Cached Python WASM bytes
     python_module: Option<Arc<Module>>,   // Pre-compiled Python module for fast startup!
     config: crate::config::Config,
+    process_manager: Option<Arc<crate::runner::ProcessManager>>, // New ProcessManager for TTY
 }
 
 struct RunningApp {
@@ -34,6 +35,16 @@ struct RunningApp {
 }
 
 impl WasmRunner {
+    pub fn with_process_manager(
+        app_config: &crate::config::Config,
+        process_manager: Arc<crate::runner::ProcessManager>,
+    ) -> Self {
+        let mut runner = Self::new(app_config);
+        // Replace the old running_apps with a wrapper that delegates to the new ProcessManager
+        runner.process_manager = Some(process_manager);
+        runner
+    }
+    
     pub fn new(app_config: &crate::config::Config) -> Self {
         let mut config = Config::new();
         
@@ -92,6 +103,7 @@ impl WasmRunner {
             python_runtime,
             python_module,
             config: app_config.clone(),
+            process_manager: None,
         }
     }
 
@@ -439,17 +451,44 @@ impl WasmRunner {
             }
         });
         
-        let mut running = self.running_apps.write().await;
-        running.insert(
-            uuid,
-            RunningApp {
-                handle,
-                stop_tx,
-                pid,
-                start_time: Instant::now(),
-                interactive_pipe,
-            },
-        );
+        // Register with new ProcessManager if available
+        if let Some(ref pm) = self.process_manager {
+            let pipe_clone = interactive_pipe.clone();
+            let handle_clone = handle; // We'll need to create a new handle for old registry
+            
+            // Register with new ProcessManager for TTY support
+            pm.register_app(uuid, handle_clone, stop_tx.clone(), pipe_clone).await;
+            
+            // Still need to track in old registry for now
+            let handle = tokio::spawn(async move {
+                // Dummy handle since real one went to ProcessManager
+            });
+            
+            let mut running = self.running_apps.write().await;
+            running.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe,
+                },
+            );
+        } else {
+            // Original behavior when no ProcessManager
+            let mut running = self.running_apps.write().await;
+            running.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe,
+                },
+            );
+        }
         
         Ok(pid)
     }
@@ -566,18 +605,37 @@ impl WasmRunner {
             })
         };
 
-        let mut running = self.running_apps.write().await;
-        
-        running.insert(
-            uuid,
-            RunningApp {
-                handle,
-                stop_tx,
-                pid,
-                start_time: Instant::now(),
-                interactive_pipe,
-            },
-        );
+        // Register with new ProcessManager if available
+        if let Some(ref pm) = self.process_manager {
+            let pipe_clone = interactive_pipe.clone();
+            pm.register_app(uuid, handle, stop_tx.clone(), pipe_clone).await;
+            
+            // Create dummy handle for old registry
+            let handle = tokio::spawn(async move {});
+            let mut running = self.running_apps.write().await;
+            running.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe,
+                },
+            );
+        } else {
+            let mut running = self.running_apps.write().await;
+            running.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe,
+                },
+            );
+        }
 
         Ok(pid)
     }
@@ -1133,16 +1191,33 @@ impl WasmRunner {
         });
 
         // Store running app with interactive pipe
-        self.running_apps.write().await.insert(
-            uuid,
-            RunningApp {
-                handle,
-                stop_tx,
-                pid,
-                start_time: Instant::now(),
-                interactive_pipe: Some(interactive_pipe),
-            },
-        );
+        if let Some(ref pm) = self.process_manager {
+            pm.register_app(uuid, handle, stop_tx.clone(), Some(interactive_pipe.clone())).await;
+            
+            // Create dummy handle for old registry
+            let handle = tokio::spawn(async move {});
+            self.running_apps.write().await.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe: Some(interactive_pipe),
+                },
+            );
+        } else {
+            self.running_apps.write().await.insert(
+                uuid,
+                RunningApp {
+                    handle,
+                    stop_tx,
+                    pid,
+                    start_time: Instant::now(),
+                    interactive_pipe: Some(interactive_pipe),
+                },
+            );
+        }
 
         info!("🔌 Started interactive WASI app {} with TTY support", uuid);
         Ok(pid)

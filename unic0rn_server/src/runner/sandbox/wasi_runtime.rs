@@ -8,11 +8,16 @@ use tracing::info;
 pub struct WasiRuntimeExecutor {
     engine: Arc<wasmtime::Engine>,
     config: crate::config::Config,
+    process_manager: Arc<crate::runner::ProcessManager>,
 }
 
 impl WasiRuntimeExecutor {
-    pub fn new(engine: Arc<wasmtime::Engine>, config: crate::config::Config) -> Self {
-        Self { engine, config }
+    pub fn new(
+        engine: Arc<wasmtime::Engine>,
+        config: crate::config::Config,
+        process_manager: Arc<crate::runner::ProcessManager>,
+    ) -> Self {
+        Self { engine, config, process_manager }
     }
     
     /// Execute a Python script through the Python runtime (in WASI sandbox)
@@ -28,9 +33,12 @@ impl WasiRuntimeExecutor {
     ) -> Result<u32, unic0rn_data::AppError> {
         info!("🐍 Executing Python script for app {} (delegating to old runner)", uuid);
         
-        // For now, delegate to the old runner
+        // For now, delegate to the old runner with the new process manager
         // This will be replaced with proper sandbox execution
-        let old_runner = crate::runner_old::WasmRunner::new(&self.config);
+        let old_runner = crate::runner_old::WasmRunner::with_process_manager(
+            &self.config,
+            self.process_manager.clone()
+        );
         
         // Old runner expects the same type now
         let completion_tx_old = completion_tx;
