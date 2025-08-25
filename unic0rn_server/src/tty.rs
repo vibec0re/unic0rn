@@ -51,12 +51,32 @@ impl InteractivePipe {
         }
     }
     
+    /// Update the output sender when a new WebSocket client connects
+    pub fn update_output_sender(&self, new_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
+        tracing::info!("🔄 Updating TTY output sender for app {}", self.app_uuid);
+        
+        // Send buffered output history to the new client BEFORE updating the sender
+        let history = self.output_history.lock().unwrap();
+        if !history.is_empty() {
+            tracing::info!("📜 Sending {} bytes of TTY history to new client", history.len());
+            let _ = new_sender.send((self.app_uuid, history.clone()));
+        }
+        drop(history); // Release the lock
+        
+        // Now update the sender
+        *self.output_sender.lock().unwrap() = new_sender;
+    }
+    
     /// Send output to UI and save to history
     pub fn send_output(&self, data: Vec<u8>) {
+        tracing::debug!("📤 InteractivePipe::send_output called with {} bytes for app {}", data.len(), self.app_uuid);
         // Save to history
         self.output_history.lock().unwrap().extend(&data);
         // Send to UI
-        let _ = self.output_sender.lock().unwrap().send((self.app_uuid, data));
+        match self.output_sender.lock().unwrap().send((self.app_uuid, data.clone())) {
+            Ok(()) => tracing::debug!("✅ Sent {} bytes to TTY output channel", data.len()),
+            Err(e) => tracing::error!("❌ Failed to send to TTY output channel: {:?}", e),
+        }
     }
     
     /// Send input data from WebUI to WASI app stdin
@@ -163,11 +183,6 @@ impl InteractivePipe {
         Ok(())
     }
     
-    /// Update the output sender (for reconnection after browser reload)
-    pub fn update_output_sender(&self, new_sender: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
-        *self.output_sender.lock().unwrap() = new_sender;
-        tracing::info!("🔌 Updated TTY output sender for app {}", self.app_uuid);
-    }
     
     /// Get the terminal output history for replay
     pub fn get_output_history(&self) -> Vec<u8> {

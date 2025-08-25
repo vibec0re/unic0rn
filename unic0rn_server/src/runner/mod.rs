@@ -172,11 +172,15 @@ impl WasmRunner {
     
     pub async fn update_tty_output(
         &self,
-        _uuid: uuid::Uuid,
-        _tx: tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>,
+        uuid: uuid::Uuid,
+        tx: tokio::sync::mpsc::UnboundedSender<(uuid::Uuid, Vec<u8>)>,
     ) -> Result<(), unic0rn_data::AppError> {
-        // TODO: Implement TTY output update
-        Ok(())
+        if let Some(pipe) = self.process_manager.get_tty_pipe(&uuid).await {
+            pipe.update_output_sender(tx);
+            Ok(())
+        } else {
+            Err(unic0rn_data::AppError::NotFound(uuid))
+        }
     }
     
     pub async fn extract_manifest(&self, wasm: &[u8]) -> Result<unic0rn_data::AppManifest, String> {

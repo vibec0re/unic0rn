@@ -89,11 +89,24 @@ impl Component for TerminalPanel {
                         let ws_ctx_clone = ws_ctx.clone();
                         self.setup_tty_input_handler(uuid, ws_ctx_clone.clone());
                         
-                        // If app is running, send AttachTTY to server
+                        // Send SubscribeToApp and AttachTTY if app is running
                         if is_running {
-                            gloo::console::log!("📡 Sending AttachTTY for running app on init:", uuid.to_string());
+                            gloo::console::log!("📡 Subscribing and attaching TTY for running app:", uuid.to_string());
+                            ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                ClientMessage::SubscribeToApp { uuid }
+                            ));
                             ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                 ClientMessage::AttachTTY { uuid }
+                            ));
+                            
+                            // Send a newline to "wake up" the terminal and get fresh output
+                            // This is a workaround for apps that don't continuously output
+                            gloo::console::log!("📮 Sending newline to wake up terminal");
+                            ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                ClientMessage::TTYInput { 
+                                    uuid, 
+                                    data: vec![b'\n']
+                                }
                             ));
                         }
                     }
@@ -128,15 +141,17 @@ impl Component for TerminalPanel {
             }
             
             Msg::AppChanged(new_app) => {
-                gloo::console::log!("📱 App changed!");
+                gloo::console::log!("📱 App changed or restarted!");
                 
                 let old_uuid = self.current_app.as_ref().map(|a| a.metadata.uuid);
                 let new_uuid = new_app.as_ref().map(|a| a.metadata.uuid);
                 
-                // Clean up old interval if app changed
+                // Always clear the TTY input interval when app changes or restarts
+                // This ensures we don't have stale handlers
+                self.tty_input_interval = None;
+                
+                // Hide old canvas if UUID changed
                 if old_uuid != new_uuid {
-                    self.tty_input_interval = None;
-                    
                     // Hide the old app's INT10H canvas if it exists
                     if let Some(old_id) = old_uuid {
                         let hide_canvas_script = format!(r#"
@@ -162,6 +177,13 @@ impl Component for TerminalPanel {
                             .map(|ctx| ctx.attached_ttys.contains(&uuid))
                             .unwrap_or(false);
                         
+                        // Clear terminal if app just restarted (same UUID but was stopped and now running)
+                        let is_restart = old_uuid == new_uuid && is_running;
+                        if is_restart {
+                            self.clear_terminal();
+                            gloo::console::log!("🔄 App restarted, clearing terminal");
+                        }
+                        
                         self.attach_to_app(uuid);
                         
                         // Setup new TTY input handler
@@ -169,9 +191,13 @@ impl Component for TerminalPanel {
                             let ws_ctx_clone = ws_ctx.clone();
                             self.setup_tty_input_handler(uuid, ws_ctx_clone.clone());
                             
-                            // If app is running and we're not attached, send AttachTTY
-                            if is_running && !is_attached {
-                                gloo::console::log!("📡 Sending AttachTTY for running app:", uuid.to_string());
+                            // Always send SubscribeToApp and AttachTTY when switching to a running app
+                            // The server will handle duplicate requests gracefully
+                            if is_running {
+                                gloo::console::log!("📡 Subscribing and attaching TTY to app:", uuid.to_string());
+                                ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                    ClientMessage::SubscribeToApp { uuid }
+                                ));
                                 ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                     ClientMessage::AttachTTY { uuid }
                                 ));
@@ -184,23 +210,27 @@ impl Component for TerminalPanel {
             }
             
             Msg::ContextsUpdated => {
-                // Check for output updates
+                // The terminal_context already writes output directly to the terminal
+                // in its reducer when AppendOutput is called, so we don't need to
+                // duplicate that here. This was causing output to disappear.
+                
+                // Only check for non-TTY output from app_ctx
                 if let Some(app) = &self.current_app {
                     let uuid = app.metadata.uuid;
                     
-                    // Write any new output
-                    if let Some(terminal_ctx) = &self.terminal_ctx {
-                        if terminal_ctx.attached_ttys.contains(&uuid) {
-                            if let Some(outputs) = terminal_ctx.tty_outputs.get(&uuid) {
-                                for data in outputs {
-                                    self.write_to_terminal(data);
-                                }
+                    // Check if we have non-TTY output to display
+                    if let Some(app_ctx) = &self.app_ctx {
+                        // Only write app_ctx output if NOT attached to TTY
+                        // (TTY output is handled by terminal_context directly)
+                        let is_tty_attached = self.terminal_ctx.as_ref()
+                            .map(|ctx| ctx.attached_ttys.contains(&uuid))
+                            .unwrap_or(false);
+                        
+                        if !is_tty_attached {
+                            if let Some(outputs) = app_ctx.terminal_outputs.get(&uuid) {
+                                let combined = outputs.join("").into_bytes();
+                                self.write_to_terminal(&combined);
                             }
-                        }
-                    } else if let Some(app_ctx) = &self.app_ctx {
-                        if let Some(outputs) = app_ctx.terminal_outputs.get(&uuid) {
-                            let combined = outputs.join("").into_bytes();
-                            self.write_to_terminal(&combined);
                         }
                     }
                 }
@@ -213,10 +243,16 @@ impl Component for TerminalPanel {
         let new_app = &ctx.props().app;
         let old_app = &old_props.app;
         
-        // Check if app actually changed
+        // Check if app actually changed (UUID or status)
         let app_changed = match (old_app, new_app) {
             (None, None) => false,
-            (Some(a), Some(b)) => a.metadata.uuid != b.metadata.uuid,
+            (Some(a), Some(b)) => {
+                // Check if UUID changed OR status changed (e.g. from Stopped to Running)
+                let uuid_changed = a.metadata.uuid != b.metadata.uuid;
+                let status_changed = !matches!(&a.status, unic0rn_data::AppStatus::Running{..}) 
+                    && matches!(&b.status, unic0rn_data::AppStatus::Running{..});
+                uuid_changed || status_changed
+            },
             _ => true,
         };
         
@@ -644,7 +680,7 @@ impl TerminalPanel {
                                 if input_uuid_str == uuid.to_string() {
                                     if let Ok(input) = js_sys::Reflect::get(&window, &"ttyInput".into()) {
                                         if let Some(input_str) = input.as_string() {
-                                            // Sending TTY input
+                                            gloo::console::log!(format!("📤 Sending TTY input for {}: {:?}", uuid, input_str));
                                             let input_bytes = input_str.as_bytes().to_vec();
                                             ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                 ClientMessage::TTYInput { 

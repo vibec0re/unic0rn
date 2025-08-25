@@ -110,13 +110,14 @@ impl Reducible for TerminalState {
                 let _ = eval(&clear_script);
             }
             TerminalAction::AppendOutput(uuid, data) => {
-                // TTY output received
+                gloo::console::log!(format!("📝 TerminalAction::AppendOutput for {}: {} bytes", uuid, data.len()));
                 
                 if let Some(terminal) = state.terminals.get_mut(&uuid) {
                     terminal.buffer.push(data.clone());
                 }
                 // Also append to TTY outputs if attached
                 if state.attached_ttys.contains(&uuid) {
+                    gloo::console::log!(format!("✅ App {} is attached, writing to terminal", uuid));
                     state.tty_outputs.entry(uuid)
                         .or_insert_with(Vec::new)
                         .push(data.clone());
@@ -124,21 +125,26 @@ impl Reducible for TerminalState {
                     // Write to xterm.js terminal if it exists
                     let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
                     let write_script = format!(r#"
+                        console.log('🖥️ Attempting to write {} bytes to terminal for app {}');
+                        console.log('Current app UUID:', window.currentAppUuid);
+                        console.log('Main terminal exists:', !!window.mainTerminal);
+                        
                         if (window.mainTerminal && window.currentAppUuid === '{}') {{
-                            // Writing {} bytes to terminal for app {}
                             const binaryString = atob('{}');
-                            // Convert to Uint8Array for proper byte handling
                             const bytes = new Uint8Array(binaryString.length);
                             for (let i = 0; i < binaryString.length; i++) {{
                                 bytes[i] = binaryString.charCodeAt(i);
                             }}
                             window.mainTerminal.write(bytes);
+                            console.log('✅ Wrote {} bytes to terminal');
                         }} else {{
                             console.log('⚠️ Terminal not attached to app {} (current: ' + window.currentAppUuid + ')');
                         }}
-                    "#, uuid, data.len(), uuid, encoded, uuid);
+                    "#, data.len(), uuid, uuid, encoded, data.len(), uuid);
                     
                     let _ = eval(&write_script);
+                } else {
+                    gloo::console::log!(format!("❌ App {} not in attached_ttys!", uuid));
                 }
             }
             TerminalAction::ClearBuffer(uuid) => {

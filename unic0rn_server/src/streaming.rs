@@ -35,6 +35,7 @@ impl AsyncWrite for StreamWriter {
         _cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<Result<usize, std::io::Error>> {
+        tracing::debug!("📝 StreamWriter::poll_write called with {} bytes for app {}", buf.len(), self.uuid);
         let data = buf.to_vec();
         let repository = self.repository.clone();
         let uuid = self.uuid;
@@ -42,6 +43,7 @@ impl AsyncWrite for StreamWriter {
 
         // If we have a TTY pipe, send output there for history and display
         if let Some(ref pipe) = self.tty_pipe {
+            tracing::debug!("🔌 StreamWriter sending {} bytes to TTY pipe for app {}", data.len(), uuid);
             pipe.send_output(data.clone());
             // Don't also send to repository - TTY handles display
         } else {

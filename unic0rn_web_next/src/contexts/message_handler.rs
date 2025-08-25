@@ -54,9 +54,8 @@ pub fn handle_server_message(
                 started_at: chrono::Utc::now(),
             }));
             
-            // Auto-attach TTY immediately for the started app
-            // This ensures TTY is ready when app starts
-            gloo::console::log!("📡 Auto-attaching TTY for started app:", uuid.to_string());
+            // Auto-attach TTY for newly started apps
+            // This ensures TTY is attached immediately when an app starts
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                 unic0rn_data::ClientMessage::AttachTTY { uuid }
             ));
@@ -209,6 +208,7 @@ pub fn handle_server_message(
             ));
         }
         ServerMessage::TTYAttached { uuid } => {
+            gloo::console::log!(format!("🔌 TTYAttached received for {}", uuid));
             // TTY attached to app
             terminal_dispatch(TerminalAction::CreateTerminal(uuid));
         }
@@ -217,6 +217,8 @@ pub fn handle_server_message(
             terminal_dispatch(TerminalAction::DetachTerminal(uuid));
         }
         ServerMessage::TTYOutput { uuid, data } => {
+            gloo::console::log!(format!("📥 TTYOutput received for {}: {} bytes", uuid, data.len()));
+            
             // Get any buffered incomplete sequence from previous chunk
             let mut buffer = INT10H_BUFFER.lock().unwrap();
             let buffered = buffer.get(&uuid).cloned().unwrap_or_default();
@@ -242,7 +244,10 @@ pub fn handle_server_message(
             
             // Send remaining output to terminal
             if !terminal_output.is_empty() {
+                gloo::console::log!(format!("📤 Dispatching {} bytes to terminal", terminal_output.len()));
                 terminal_dispatch(TerminalAction::AppendOutput(uuid, terminal_output.into_bytes()));
+            } else {
+                gloo::console::log!("⚠️ No terminal output after INT10H parsing!");
             }
         }
         ServerMessage::RunGroupList { groups } => {
