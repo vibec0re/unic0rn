@@ -80,11 +80,22 @@ impl Component for TerminalPanel {
                 // Attach to current app's TTY if we have an app
                 if let Some(app) = &self.current_app {
                     let uuid = app.metadata.uuid;
+                    let is_running = matches!(app.status, unic0rn_data::AppStatus::Running{..});
+                    
                     self.attach_to_app(uuid);
                     
                     // Setup TTY input polling for this app
                     if let Some(ws_ctx) = &self.ws_ctx {
-                        self.setup_tty_input_handler(uuid, ws_ctx.clone());
+                        let ws_ctx_clone = ws_ctx.clone();
+                        self.setup_tty_input_handler(uuid, ws_ctx_clone.clone());
+                        
+                        // If app is running, send AttachTTY to server
+                        if is_running {
+                            gloo::console::log!("📡 Sending AttachTTY for running app on init:", uuid.to_string());
+                            ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                ClientMessage::AttachTTY { uuid }
+                            ));
+                        }
                     }
                 }
                 false
@@ -143,11 +154,28 @@ impl Component for TerminalPanel {
                 // If terminal exists and we have a new app, attach to it
                 if self.terminal_initialized {
                     if let Some(uuid) = new_uuid {
+                        // Check if app is running before we modify self
+                        let is_running = self.current_app.as_ref()
+                            .map(|app| matches!(app.status, unic0rn_data::AppStatus::Running{..}))
+                            .unwrap_or(false);
+                        let is_attached = self.terminal_ctx.as_ref()
+                            .map(|ctx| ctx.attached_ttys.contains(&uuid))
+                            .unwrap_or(false);
+                        
                         self.attach_to_app(uuid);
                         
                         // Setup new TTY input handler
                         if let Some(ws_ctx) = &self.ws_ctx {
-                            self.setup_tty_input_handler(uuid, ws_ctx.clone());
+                            let ws_ctx_clone = ws_ctx.clone();
+                            self.setup_tty_input_handler(uuid, ws_ctx_clone.clone());
+                            
+                            // If app is running and we're not attached, send AttachTTY
+                            if is_running && !is_attached {
+                                gloo::console::log!("📡 Sending AttachTTY for running app:", uuid.to_string());
+                                ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                    ClientMessage::AttachTTY { uuid }
+                                ));
+                            }
                         }
                     }
                 }

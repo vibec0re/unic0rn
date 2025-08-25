@@ -53,6 +53,14 @@ pub fn handle_server_message(
                 pid,
                 started_at: chrono::Utc::now(),
             }));
+            
+            // Auto-attach TTY immediately for the started app
+            // This ensures TTY is ready when app starts
+            gloo::console::log!("📡 Auto-attaching TTY for started app:", uuid.to_string());
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::AttachTTY { uuid }
+            ));
+            
             // Request fresh app list to ensure we have latest state
             // This is a temporary workaround - ideally server would send full AppInfo
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(unic0rn_data::ClientMessage::ListApps));

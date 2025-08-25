@@ -58,11 +58,8 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                             ClientMessage::SubscribeToApp { uuid }
                         ));
-                        // Auto-attach TTY after starting like original
-                        // Sending AttachTTY
-                        ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                            ClientMessage::AttachTTY { uuid }
-                        ));
+                        // Note: TTY will auto-attach when AppStarted message is received
+                        // This ensures the app is ready before attaching TTY
                     })
                 };
                 
