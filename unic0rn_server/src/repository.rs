@@ -308,6 +308,7 @@ impl Repository {
             // Update metadata fields while preserving UUID and timestamps
             info.metadata.about = metadata.about;
             info.metadata.run_group = metadata.run_group;  // Update RunGroup!
+            info.metadata.options = metadata.options;  // Update options including auto_restart!
             info.metadata.updated_at = Utc::now();
 
             // Save updated metadata to disk
