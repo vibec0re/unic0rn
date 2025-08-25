@@ -6,12 +6,9 @@ pub mod manifest_extractor;
 
 use std::sync::Arc;
 use std::path::Path;
-use tokio::sync::RwLock;
-use std::collections::HashMap;
-use uuid::Uuid;
 use wasmtime::Engine;
 
-pub use process_manager::{ProcessManager, RunningApp};
+pub use process_manager::ProcessManager;
 pub use runtime_manager::RuntimeManager;
 pub use manifest_extractor::ManifestExtractor;
 
@@ -19,7 +16,9 @@ pub use manifest_extractor::ManifestExtractor;
 pub struct WasmRunner {
     engine: Arc<Engine>,
     process_manager: Arc<ProcessManager>,
+    #[allow(dead_code)]
     runtime_manager: Arc<RuntimeManager>,
+    #[allow(dead_code)]
     manifest_extractor: Arc<ManifestExtractor>,
     config: crate::config::Config,
 }

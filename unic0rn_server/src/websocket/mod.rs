@@ -4,16 +4,9 @@ mod subscription_manager;
 
 pub use session::handle_websocket;
 
-use axum::extract::ws::{Message, WebSocket};
-use futures::{SinkExt, StreamExt};
-use std::sync::Arc;
-use tokio::sync::mpsc;
-use tracing::{debug, error, info, warn};
-use uuid::Uuid;
 
 use crate::AppState;
 use session::WebSocketSession;
-use subscription_manager::SubscriptionManager;
 use unic0rn_data::{ClientMessage, ServerMessage};
 
 /// Route incoming messages to appropriate handlers

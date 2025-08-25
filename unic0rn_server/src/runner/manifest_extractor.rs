@@ -6,7 +6,7 @@ use wasmtime::component::Component;
 use wasmtime_wasi::pipe::MemoryOutputPipe;
 use wasmtime_wasi::WasiCtxBuilder;
 use unic0rn_data::AppManifest;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 /// Extracts manifests from WASM apps and Python scripts
 pub struct ManifestExtractor {

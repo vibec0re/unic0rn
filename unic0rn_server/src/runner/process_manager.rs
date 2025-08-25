@@ -68,6 +68,7 @@ impl ProcessManager {
     }
     
     /// Get running app info
+    #[allow(dead_code)]
     pub async fn get_app(&self, uuid: &Uuid) -> Option<u32> {
         self.running_apps.read().await.get(uuid).map(|app| app.pid)
     }
@@ -76,7 +77,7 @@ impl ProcessManager {
     pub async fn stop_app(&self, uuid: &Uuid) -> Result<(), String> {
         let mut apps = self.running_apps.write().await;
         
-        if let Some(mut app) = apps.remove(uuid) {
+        if let Some(app) = apps.remove(uuid) {
             info!("🛑 Stopping app {} (PID {})", uuid, app.pid);
             
             // Send stop signal

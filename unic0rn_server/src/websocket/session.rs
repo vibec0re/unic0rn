@@ -1,8 +1,7 @@
 use axum::extract::ws::{Message, WebSocket};
 use futures::{SinkExt, StreamExt};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::Duration;
 use tracing::{debug, error, info, warn};
@@ -49,8 +48,8 @@ impl WebSocketSession {
 }
 
 pub async fn handle_websocket(socket: WebSocket, state: AppState) {
-    let (mut sender, mut receiver) = socket.split();
-    let (tx, mut rx) = mpsc::channel::<ServerMessage>(100);
+    let (sender, mut receiver) = socket.split();
+    let (tx, rx) = mpsc::channel::<ServerMessage>(100);
     let (completion_tx, mut completion_rx) = mpsc::channel::<Uuid>(100);
     let (tty_output_tx, mut tty_output_rx) = mpsc::unbounded_channel::<(Uuid, Vec<u8>)>();
     

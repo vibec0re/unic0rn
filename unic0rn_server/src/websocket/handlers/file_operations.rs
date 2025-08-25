@@ -1,10 +1,9 @@
-use std::path::PathBuf;
 use tracing::{debug, error, info};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::websocket::session::WebSocketSession;
-use unic0rn_data::{ErrorCode, FileInfo, ServerMessage};
+use unic0rn_data::{ErrorCode, ServerMessage};
 
 pub async fn list_files(
     uuid: Uuid,

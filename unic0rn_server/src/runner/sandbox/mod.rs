@@ -5,8 +5,6 @@ pub mod wasi_runtime;
 pub use wasi_native::WasiNativeExecutor;
 pub use wasi_runtime::WasiRuntimeExecutor;
 
-use std::path::Path;
-use unic0rn_data::RuntimeSelection;
 
 
 /// Check if bytes are a WASM component (P2)

@@ -1,9 +1,9 @@
-use tracing::{debug, error, info};
+use tracing::{debug, info};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::websocket::session::WebSocketSession;
-use unic0rn_data::{AppInfo, AppMetadata, ErrorCode, RuntimeType, ServerMessage};
+use unic0rn_data::{AppMetadata, ErrorCode, ServerMessage};
 
 pub async fn list_apps(
     _session: &mut WebSocketSession,

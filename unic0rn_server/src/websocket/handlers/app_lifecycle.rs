@@ -1,10 +1,10 @@
 use chrono::Utc;
-use tracing::{debug, error, info, warn};
+use tracing::info;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::websocket::session::WebSocketSession;
-use unic0rn_data::{AppStatus, ErrorCode, RuntimeType, ServerMessage, StopReason};
+use unic0rn_data::{AppStatus, ErrorCode, ServerMessage, StopReason};
 
 pub async fn start_app(
     uuid: Uuid,
