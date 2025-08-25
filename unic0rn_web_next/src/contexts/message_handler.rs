@@ -54,8 +54,15 @@ pub fn handle_server_message(
                 started_at: chrono::Utc::now(),
             }));
             
+            // Immediately create terminal locally so we can receive output
+            // This prevents race condition where TTYOutput arrives before TTYAttached
+            terminal_dispatch(TerminalAction::CreateTerminal(uuid));
+            
             // Auto-attach TTY for newly started apps
             // This ensures TTY is attached immediately when an app starts
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::SubscribeToApp { uuid }
+            ));
             ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                 unic0rn_data::ClientMessage::AttachTTY { uuid }
             ));
@@ -73,6 +80,14 @@ pub fn handle_server_message(
             // Clear INT10H mode and buffer for this app
             INT10H_MODE.lock().unwrap().remove(&uuid);
             INT10H_BUFFER.lock().unwrap().remove(&uuid);
+            
+            // Detach terminal locally when app stops
+            terminal_dispatch(TerminalAction::DetachTerminal(uuid));
+            
+            // Also detach TTY on server side so it knows we're no longer attached
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::DetachTTY { uuid }
+            ));
             
             // Update app status based on stop reason
             let status = match reason {
