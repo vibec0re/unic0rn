@@ -362,8 +362,8 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                     }
                 }}
                 
-                <div class="upload-modal-options" style="padding: 1rem; border-top: 1px solid var(--grid-lines);">
-                    <label class="upload-modal-checkbox" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--cyber-cyan);">
+                <div class="upload-modal-options">
+                    <label class="upload-modal-checkbox">
                         <input 
                             type="checkbox" 
                             checked={*auto_restart}
@@ -374,10 +374,9 @@ pub fn upload_modal(props: &UploadModalProps) -> Html {
                                     auto_restart.set(input.checked());
                                 }
                             })}
-                            style="width: 1.2rem; height: 1.2rem;"
                         />
-                        <span style="text-transform: uppercase; font-weight: 600;">
-                            {"[AUTO-RESTART] - App will restart automatically after exit"}
+                        <span>
+                            {"[AUTO-RESTART]"}
                         </span>
                     </label>
                 </div>

@@ -41,6 +41,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
             {if let Some(app) = &props.app {
                 let uuid = app.metadata.uuid;
                 let is_running = matches!(app.status, AppStatus::Running{..});
+                let is_starting = matches!(app.status, AppStatus::Starting);
                 
                 let on_start = {
                     let ws_ctx = ws_ctx.clone();
@@ -107,6 +108,15 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                         {"[■] STOP"}
                                     </button>
                                 }
+                            } else if is_starting {
+                                html! {
+                                    <button
+                                        class="cyber-btn success controls-btn starting"
+                                        disabled={true}
+                                    >
+                                        {"[⟳] STARTING"}
+                                    </button>
+                                }
                             } else {
                                 html! {
                                     <button
@@ -118,8 +128,8 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 }
                             }}
                             
-                            // UPDATE button - hidden when running
-                            {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) && !is_running {
+                            // UPDATE button - hidden when running or starting
+                            {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) && !is_running && !is_starting {
                                 html! {
                                     <label
                                         class="cyber-btn controls-upload-label"
@@ -167,8 +177,8 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                 html! {}
                             }}
                             
-                            // DELETE button - hidden when running
-                            {if !is_running {
+                            // DELETE button - hidden when running or starting
+                            {if !is_running && !is_starting {
                                 html! {
                                     <button
                                         onclick={on_delete}
@@ -213,10 +223,11 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             </div>
                             
                             // Auto-restart checkbox
-                            <div class="controls-auto-restart" style="margin-top: 0.5rem;">
-                                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--cyber-cyan);">
+                            <div class="controls-auto-restart">
+                                <label class="controls-checkbox-label">
                                     <input 
-                                        type="checkbox" 
+                                        type="checkbox"
+                                        class="controls-checkbox"
                                         checked={app.metadata.options.auto_restart}
                                         onchange={
                                             let ws_ctx = ws_ctx.clone();
@@ -231,9 +242,8 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                                 }
                                             })
                                         }
-                                        style="width: 1rem; height: 1rem;"
                                     />
-                                    <span style="text-transform: uppercase; font-size: 0.9rem;">
+                                    <span class="controls-checkbox-text">
                                         {"AUTO-RESTART"}
                                     </span>
                                 </label>
@@ -253,6 +263,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                                     {format!("STATUS: {}",
                                         match &app.status {
                                             AppStatus::Running { .. } => "RUNNING",
+                                            AppStatus::Starting => "STARTING",
                                             AppStatus::Stopped => "STOPPED",
                                             AppStatus::Crashed { .. } => "CRASHED",
                                             _ => "UNKNOWN"
