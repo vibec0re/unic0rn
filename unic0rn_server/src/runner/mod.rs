@@ -16,9 +16,7 @@ pub use manifest_extractor::ManifestExtractor;
 pub struct WasmRunner {
     engine: Arc<Engine>,
     process_manager: Arc<ProcessManager>,
-    #[allow(dead_code)]
     runtime_manager: Arc<RuntimeManager>,
-    #[allow(dead_code)]
     manifest_extractor: Arc<ManifestExtractor>,
     config: crate::config::Config,
 }
@@ -107,9 +105,8 @@ impl WasmRunner {
             }
         };
         
-        // Track the running process (we don't have track_app yet, using register_app)
-        // TODO: Update process_manager to use new API
-        // self.process_manager.track_app(uuid, pid).await;
+        // Process tracking is handled inside the sandbox executors
+        // which call self.process_manager.register_app()
         
         // Mark as started in RunGroup
         rungroups.register_running(uuid, &app_info.metadata.run_group).await;
@@ -135,15 +132,21 @@ impl WasmRunner {
     }
     
     pub async fn get_metrics(&self, uuid: uuid::Uuid) -> Option<unic0rn_data::ResourceStats> {
-        // TODO: Implement real metrics
         if let Some((pid, start_time)) = self.process_manager.get_metrics(&uuid).await {
             let elapsed = start_time.elapsed();
+            
+            // Get real memory usage from /proc/{pid}/status
+            let memory_bytes = self.get_process_memory(pid).await.unwrap_or(0);
+            
+            // Get CPU time from /proc/{pid}/stat
+            let cpu_time_ms = self.get_process_cpu_time(pid).await.unwrap_or(0);
+            
             Some(unic0rn_data::ResourceStats {
-                memory_bytes: 0,  // TODO: Real memory
+                memory_bytes,
                 memory_limit: 104857600, // 100MB default
                 fuel_consumed: None,
                 fuel_remaining: None,
-                cpu_time_ms: 0,   // TODO: Real CPU time
+                cpu_time_ms,
                 wall_time_ms: elapsed.as_millis() as u64,
                 instances: 1,
                 tables: 0,
@@ -152,6 +155,48 @@ impl WasmRunner {
             })
         } else {
             None
+        }
+    }
+    
+    async fn get_process_memory(&self, pid: u32) -> Option<u64> {
+        // Read VmRSS from /proc/{pid}/status
+        let status_path = format!("/proc/{}/status", pid);
+        match tokio::fs::read_to_string(&status_path).await {
+            Ok(content) => {
+                for line in content.lines() {
+                    if line.starts_with("VmRSS:") {
+                        let parts: Vec<&str> = line.split_whitespace().collect();
+                        if parts.len() >= 2 {
+                            if let Ok(kb) = parts[1].parse::<u64>() {
+                                return Some(kb * 1024); // Convert KB to bytes
+                            }
+                        }
+                    }
+                }
+                None
+            }
+            Err(_) => None,
+        }
+    }
+    
+    async fn get_process_cpu_time(&self, pid: u32) -> Option<u64> {
+        // Read CPU time from /proc/{pid}/stat
+        let stat_path = format!("/proc/{}/stat", pid);
+        match tokio::fs::read_to_string(&stat_path).await {
+            Ok(content) => {
+                // Format: pid (name) state ... utime stime ...
+                // Fields 14 (utime) and 15 (stime) are what we want
+                let fields: Vec<&str> = content.split_whitespace().collect();
+                if fields.len() > 15 {
+                    let utime = fields[13].parse::<u64>().unwrap_or(0);
+                    let stime = fields[14].parse::<u64>().unwrap_or(0);
+                    // Convert clock ticks to milliseconds (assumes 100 Hz)
+                    Some((utime + stime) * 10)
+                }  else {
+                    None
+                }
+            }
+            Err(_) => None,
         }
     }
     
