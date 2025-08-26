@@ -101,10 +101,18 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                     let array = js_sys::Uint8Array::new(array_buffer);
                                     let bytes = array.to_vec();
                                     
+                                    let full_path = if current_path_clone == "/" {
+                                        format!("/{}", file_name)
+                                    } else if current_path_clone.ends_with('/') {
+                                        format!("{}{}", current_path_clone, file_name)
+                                    } else {
+                                        format!("{}/{}", current_path_clone, file_name)
+                                    };
+                                    
                                     ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                         ClientMessage::UploadFile {
                                             uuid: app_uuid,
-                                            filename: format!("{}{}", current_path_clone, file_name),
+                                            filename: full_path,
                                             data: bytes,
                                         }
                                     ));
@@ -211,25 +219,49 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                     let ws_ctx_del = ws_ctx.clone();
                                     if is_dir {
                                         let path_del = file_path.clone();
+                                        let name_for_confirm = file_name.clone();
                                         Callback::from(move |e: MouseEvent| {
                                             e.stop_propagation();
-                                            ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                                                ClientMessage::DeleteDir {
-                                                    uuid: app_uuid,
-                                                    path: path_del.clone(),
+                                            
+                                            // V1B3C0R3 confirm dialog!
+                                            let msg = format!(
+                                                "⚠️ D3L3T3 D1R3CT0RY?\n\n📁 {}\n\n⚡ TH1S W1LL D3STR0Y 3V3RYTH1NG 1NS1D3! ⚡",
+                                                name_for_confirm
+                                            );
+                                            
+                                            if let Some(window) = web_sys::window() {
+                                                if window.confirm_with_message(&msg).unwrap_or(false) {
+                                                    ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                        ClientMessage::DeleteDir {
+                                                            uuid: app_uuid,
+                                                            path: path_del.clone(),
+                                                        }
+                                                    ));
                                                 }
-                                            ));
+                                            }
                                         })
                                     } else {
                                         let filename_del = file_name.clone();
+                                        let name_for_confirm = file_name.clone();
                                         Callback::from(move |e: MouseEvent| {
                                             e.stop_propagation();
-                                            ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
-                                                ClientMessage::DeleteFile {
-                                                    uuid: app_uuid,
-                                                    filename: filename_del.clone(),
+                                            
+                                            // V1B3C0R3 confirm dialog!
+                                            let msg = format!(
+                                                "💀 D3L3T3 F1L3?\n\n📄 {}\n\n⚠️ C4NN0T B3 UND0N3!",
+                                                name_for_confirm
+                                            );
+                                            
+                                            if let Some(window) = web_sys::window() {
+                                                if window.confirm_with_message(&msg).unwrap_or(false) {
+                                                    ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                                        ClientMessage::DeleteFile {
+                                                            uuid: app_uuid,
+                                                            filename: filename_del.clone(),
+                                                        }
+                                                    ));
                                                 }
-                                            ));
+                                            }
                                         })
                                     }
                                 };

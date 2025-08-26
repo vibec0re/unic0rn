@@ -1,4 +1,6 @@
 use yew::prelude::*;
+use yew_router::prelude::*;
+use crate::router::Route;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
 use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal, NavBar, StatusBar, UploadModal};
 
@@ -13,7 +15,7 @@ pub fn app_view(props: &AppViewProps) -> Html {
     let app_ctx = use_app_context();
     let ws_ctx = use_websocket();
     let rungroup_ctx = use_rungroup_context();
-    // Upload modal is now handled through AppContext
+    let navigator = use_navigator().unwrap();
     
     // Select app from route if provided, or select first app if at root
     use_effect_with((props.app_id.clone(), app_ctx.apps.len(), rungroup_ctx.groups.len()), {
@@ -40,6 +42,23 @@ pub fn app_view(props: &AppViewProps) -> Html {
         }
     });
     
+    // Navigate to root if current app is deleted
+    {
+        let navigator = navigator.clone();
+        let app_id = props.app_id.clone();
+        use_effect_with((app_id.clone(), app_ctx.apps.clone()), move |(app_id, apps)| {
+            if let Some(id_str) = app_id {
+                if let Ok(uuid) = id_str.parse::<uuid::Uuid>() {
+                    // Check if the app still exists
+                    if !apps.iter().any(|a| a.metadata.uuid == uuid) {
+                        // App was deleted - navigate to root
+                        navigator.push(&Route::Dashboard);
+                    }
+                }
+            }
+            || {}
+        });
+    }
     
     // Request apps list when connected
     use_effect_with(ws_ctx.connected, {

@@ -1,5 +1,7 @@
 use yew::prelude::*;
-use crate::contexts::{use_app_context, use_rungroup_context, use_websocket, AppAction};
+use yew_router::prelude::*;
+use crate::router::Route;
+use crate::contexts::{use_app_context, use_rungroup_context, AppAction};
 use unic0rn_data::AppInfo;
 use super::{
     app_card_item::AppCardItem,
@@ -15,7 +17,7 @@ pub struct AppListProps {}
 pub fn app_list(_props: &AppListProps) -> Html {
     let app_ctx = use_app_context();
     let rungroup_ctx = use_rungroup_context();
-    let ws_ctx = use_websocket();
+    let navigator = use_navigator().unwrap();
     
     let apps = &app_ctx.apps;
     let selected_app = app_ctx.selected_app;
@@ -31,9 +33,10 @@ pub fn app_list(_props: &AppListProps) -> Html {
     };
     
     let on_select = {
-        let app_ctx = app_ctx.clone();
+        let navigator = navigator.clone();
         Callback::from(move |uuid: uuid::Uuid| {
-            app_ctx.dispatch(AppAction::SelectApp(Some(uuid)));
+            // Navigate to the app's URL - this will trigger selection via the route
+            navigator.push(&Route::AppDetail { id: uuid.to_string() });
         })
     };
     
@@ -94,9 +97,13 @@ pub fn app_list(_props: &AppListProps) -> Html {
             </div>
             
             <AppListFooter 
-                total_count={apps.len()}
+                total_count={filtered_apps.len()}
                 running_count={filtered_apps.iter().filter(|app| matches!(app.status, unic0rn_data::AppStatus::Running { .. })).count()}
-                max_parallel={None}
+                max_parallel={selected_group.as_ref().and_then(|name| {
+                    rungroup_ctx.groups.iter()
+                        .find(|g| &g.name == name)
+                        .and_then(|g| g.max_parallel)
+                })}
                 group_name={selected_group.clone()}
             />
         </div>

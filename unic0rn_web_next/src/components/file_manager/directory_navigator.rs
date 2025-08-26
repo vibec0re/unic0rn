@@ -20,8 +20,12 @@ pub fn directory_navigator(props: &DirectoryNavigatorProps) -> Html {
         let callback = props.on_delete_dir.clone();
         let dir = props.current_dir.clone();
         Callback::from(move |_| {
+            let msg = format!(
+                "⚠️ D4NG3R Z0N3! ⚠️\n\n🔥 D3L3T3 CURR3NT D1R3CT0RY?\n\n📁 {}\n\n💀 TH1S W1LL NUKE 3V3RYTH1NG! 💀\n\n⚡ N0 G01NG B4CK! ⚡", 
+                &dir
+            );
             if web_sys::window().unwrap()
-                .confirm_with_message(&format!("D3L3T3 CURR3NT D1R3CT0RY {}?", &dir))
+                .confirm_with_message(&msg)
                 .unwrap_or(false) 
             {
                 callback.emit(dir.clone())

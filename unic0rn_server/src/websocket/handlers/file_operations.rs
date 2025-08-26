@@ -106,15 +106,28 @@ pub async fn create_dir(
     _session: &mut WebSocketSession,
     state: &AppState,
 ) -> Option<ServerMessage> {
-    // Sanitize path to prevent directory traversal
-    let clean_path = path.trim_start_matches('/')
-        .replace("..", "")
-        .replace("//", "/");
+    // Path will be sanitized in repository, but do basic validation here
+    if path.contains("..") || path.contains("//") {
+        return Some(ServerMessage::Error {
+            code: ErrorCode::InternalError,
+            message: "Invalid directory path - no traversal allowed".to_string(),
+        });
+    }
     
     let storage_dir = state.repository.storage_dir(uuid);
+    // Use std::path::Path for proper path handling
+    let clean_path = std::path::Path::new(&path)
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    
     let dir_path = storage_dir.join(&clean_path);
     
-    // Ensure we're still within the storage directory
+    // Double-check we're still within the storage directory
     if !dir_path.starts_with(&storage_dir) {
         return Some(ServerMessage::Error {
             code: ErrorCode::InternalError,
@@ -140,15 +153,28 @@ pub async fn delete_dir(
     _session: &mut WebSocketSession,
     state: &AppState,
 ) -> Option<ServerMessage> {
-    // Sanitize path to prevent directory traversal
-    let clean_path = path.trim_start_matches('/')
-        .replace("..", "")
-        .replace("//", "/");
+    // Path will be sanitized in repository, but do basic validation here
+    if path.contains("..") || path.contains("//") {
+        return Some(ServerMessage::Error {
+            code: ErrorCode::InternalError,
+            message: "Invalid directory path - no traversal allowed".to_string(),
+        });
+    }
     
     let storage_dir = state.repository.storage_dir(uuid);
+    // Use std::path::Path for proper path handling
+    let clean_path = std::path::Path::new(&path)
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    
     let dir_path = storage_dir.join(&clean_path);
     
-    // Ensure we're still within the storage directory
+    // Double-check we're still within the storage directory
     if !dir_path.starts_with(&storage_dir) {
         return Some(ServerMessage::Error {
             code: ErrorCode::InternalError,

@@ -1,7 +1,7 @@
 use crate::runner::WasmRunner;
 use chrono::Utc;
 use dashmap::DashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, Component};
 use std::sync::Arc;
 use tokio::fs;
 use unic0rn_data::{AppError, AppInfo, AppMetadata, AppStatus};
@@ -14,6 +14,32 @@ pub struct Repository {
 }
 
 impl Repository {
+    /// Securely sanitize a path to prevent directory traversal attacks
+    /// This ensures the path cannot escape the app's sandbox
+    fn sanitize_path(path: &str) -> String {
+        let path = Path::new(path.trim_start_matches('/'));
+        
+        // Use Path components to properly handle ../ and other traversal attempts
+        let mut components = Vec::new();
+        for component in path.components() {
+            match component {
+                Component::Normal(name) => {
+                    // Only allow normal path components
+                    if let Some(name_str) = name.to_str() {
+                        // Additional check: no hidden files starting with .
+                        if !name_str.starts_with('.') {
+                            components.push(name_str);
+                        }
+                    }
+                }
+                // Ignore everything else (Parent, RootDir, CurDir, Prefix)
+                _ => {}
+            }
+        }
+        
+        components.join("/")
+    }
+    
     pub async fn new<P: AsRef<Path>>(
         base_path: P,
         runner: Arc<WasmRunner>,
@@ -425,13 +451,11 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        // Sanitize path - handle both "/" and "/subdir" cases
+        // Use secure path sanitization
         let clean_path = if path == "/" || path.is_empty() {
             String::new()
         } else {
-            path.trim_start_matches('/')
-                .replace("..", "")
-                .replace("//", "/")
+            Self::sanitize_path(path)
         };
         
         tracing::debug!("📁 Listing files for path '{}' (clean: '{}')", path, clean_path);
@@ -497,16 +521,19 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        // Handle paths in filename - extract directory and filename
-        let path_parts: Vec<&str> = filename.split('/').collect();
+        // Use secure path sanitization for the entire filename
+        let safe_filename = Self::sanitize_path(filename);
+        if safe_filename.is_empty() {
+            return Err(AppError::Internal("Invalid filename".to_string()));
+        }
+        
+        // Extract directory and filename from sanitized path
+        let path_parts: Vec<&str> = safe_filename.split('/').collect();
         let (dir_path, file_name) = if path_parts.len() > 1 {
             let dirs = &path_parts[..path_parts.len()-1];
-            let clean_dir = dirs.join("/")
-                .replace("..", "")
-                .replace("//", "/");
-            (clean_dir, path_parts[path_parts.len()-1].to_string())
+            (dirs.join("/"), path_parts[path_parts.len()-1].to_string())
         } else {
-            (String::new(), filename.to_string())
+            (String::new(), safe_filename.clone())
         };
         
         // Sanitize filename
@@ -536,11 +563,11 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        // Handle full paths - sanitize but preserve directory structure
-        let safe_path = filename
-            .trim_start_matches('/')
-            .replace("..", "")
-            .replace("//", "/");
+        // Use secure path sanitization
+        let safe_path = Self::sanitize_path(filename);
+        if safe_path.is_empty() {
+            return Err(AppError::Internal("Invalid filename".to_string()));
+        }
         
         let file_path = self.storage_dir(uuid).join(&safe_path);
 
@@ -553,11 +580,11 @@ impl Repository {
             return Err(AppError::NotFound(uuid));
         }
 
-        // Handle full paths - sanitize but preserve directory structure
-        let safe_path = filename
-            .trim_start_matches('/')
-            .replace("..", "")
-            .replace("//", "/");
+        // Use secure path sanitization
+        let safe_path = Self::sanitize_path(filename);
+        if safe_path.is_empty() {
+            return Err(AppError::Internal("Invalid filename".to_string()));
+        }
         
         let file_path = self.storage_dir(uuid).join(&safe_path);
 
