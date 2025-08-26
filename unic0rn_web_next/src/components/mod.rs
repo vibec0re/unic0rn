@@ -36,7 +36,8 @@ pub use controls_panel::ControlsPanel;
 pub use upload_modal::UploadModal;
 pub use file_viewer::FileViewer;
 pub use error_modal::ErrorModal;
-// Use the OLD working components for now
+// TODO: Complete migration to modular components
+// For now, use the OLD components that work
 pub use app_list_old::AppList;
 pub use file_manager_old::FileManager;
 
