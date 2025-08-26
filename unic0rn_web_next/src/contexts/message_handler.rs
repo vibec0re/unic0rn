@@ -156,6 +156,13 @@ pub fn handle_server_message(
         ServerMessage::AppUpdated { uuid } => {
             gloo::console::log!("App updated:", uuid.to_string());
         }
+        ServerMessage::MetadataUpdated { uuid } => {
+            gloo::console::log!("✨ Metadata updated for app:", uuid.to_string());
+            // Request fresh app list to get the updated metadata
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::ListApps
+            ));
+        }
         ServerMessage::ResourceMetrics { uuid, metrics } => {
             app_dispatch(AppAction::UpdateMetrics(uuid, metrics));
         }
@@ -278,7 +285,7 @@ pub fn handle_server_message(
             app_dispatch(AppAction::SetError(message));
         }
         _ => {
-            gloo::console::log!("Unhandled message type");
+            gloo::console::warn!("⚠️ Unhandled server message type");
         }
     }
 }

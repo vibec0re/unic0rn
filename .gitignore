@@ -35,6 +35,7 @@ SANDBOX.md
 # Trunk build artifacts (for web)
 /dist/
 /unic0rn_web/dist/
+/unic0rn_web_next/dist/
 
 # Repository storage (uploaded WASM apps)
 /repository/
