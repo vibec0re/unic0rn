@@ -1,8 +1,8 @@
 use yew::prelude::*;
 use yew_router::prelude::*;
 use crate::router::Route;
-use crate::contexts::{use_app_context, use_rungroup_context, AppAction};
-use unic0rn_data::AppInfo;
+use crate::contexts::{use_app_context, use_rungroup_context, use_websocket, AppAction};
+use unic0rn_data::{AppInfo, ClientMessage};
 use super::{
     app_card_item::AppCardItem,
     rungroup_filter::RunGroupFilter,
@@ -17,7 +17,21 @@ pub struct AppListProps {}
 pub fn app_list(_props: &AppListProps) -> Html {
     let app_ctx = use_app_context();
     let rungroup_ctx = use_rungroup_context();
+    let ws_ctx = use_websocket();
     let navigator = use_navigator().unwrap();
+    
+    // Request fresh app list on component mount
+    {
+        let ws_ctx = ws_ctx.clone();
+        use_effect_with((), move |_| {
+            if ws_ctx.connected {
+                ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                    ClientMessage::ListApps
+                ));
+            }
+            || {}
+        });
+    }
     
     let apps = &app_ctx.apps;
     let selected_app = app_ctx.selected_app;

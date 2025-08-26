@@ -86,9 +86,27 @@ pub fn app_view(props: &AppViewProps) -> Html {
             let interval = if *connected {
                 let ws_ctx = ws_ctx.clone();
                 let app_ctx = app_ctx.clone();
-                Some(gloo::timers::callback::Interval::new(5000, move || {
-                    // Only refresh if there are running apps
-                    if app_ctx.apps.iter().any(|app| matches!(app.status, unic0rn_data::AppStatus::Running { .. })) {
+                Some(gloo::timers::callback::Interval::new(2000, move || {
+                    // Refresh more frequently when apps are in transitional states
+                    let needs_refresh = app_ctx.apps.iter().any(|app| matches!(
+                        app.status, 
+                        unic0rn_data::AppStatus::Running { .. } |
+                        unic0rn_data::AppStatus::Starting |
+                        unic0rn_data::AppStatus::Stopping
+                    ));
+                    
+                    // Also refresh if any app crashed recently (within last 10 seconds)
+                    let has_recent_crash = app_ctx.apps.iter().any(|app| {
+                        if let unic0rn_data::AppStatus::Crashed { crashed_at, .. } = &app.status {
+                            let now = chrono::Utc::now();
+                            let elapsed = now.signed_duration_since(*crashed_at);
+                            elapsed.num_seconds() < 10
+                        } else {
+                            false
+                        }
+                    });
+                    
+                    if needs_refresh || has_recent_crash {
                         ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                             unic0rn_data::ClientMessage::ListApps
                         ));
