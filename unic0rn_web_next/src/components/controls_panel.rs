@@ -5,24 +5,11 @@ use unic0rn_data::{AppInfo, AppStatus, ClientMessage, RuntimeType};
 use crate::contexts::{use_websocket, use_app_context, use_rungroup_context};
 use crate::components::FileManager;
 
-#[derive(Properties, Clone)]
+#[derive(Properties, Clone, PartialEq)]
 pub struct ControlsPanelProps {
     pub app: Option<AppInfo>,
 }
 
-impl PartialEq for ControlsPanelProps {
-    fn eq(&self, other: &Self) -> bool {
-        // Only re-render if app actually changes (uuid or status)
-        match (&self.app, &other.app) {
-            (None, None) => true,
-            (Some(a), Some(b)) => {
-                a.metadata.uuid == b.metadata.uuid 
-                && matches!(&a.status, unic0rn_data::AppStatus::Running { .. }) == matches!(&b.status, unic0rn_data::AppStatus::Running { .. })
-            },
-            _ => false,
-        }
-    }
-}
 
 #[function_component(ControlsPanel)]
 pub fn controls_panel(props: &ControlsPanelProps) -> Html {
@@ -131,7 +118,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) && !is_running && !is_starting {
                                 html! {
                                     <label
-                                        class="cyber-btn controls-upload-label"
+                                        class="cyber-btn warning controls-upload-label"
                                     >
                                         {"[⚡] UPDATE"}
                                         <input

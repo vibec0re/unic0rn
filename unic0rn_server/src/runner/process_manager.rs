@@ -62,9 +62,24 @@ impl ProcessManager {
         pid
     }
     
-    /// Check if app is running
+    /// Check if app is running (also cleans up completed apps)
     pub async fn is_running(&self, uuid: &Uuid) -> bool {
-        self.running_apps.read().await.contains_key(uuid)
+        let mut apps = self.running_apps.write().await;
+        if let Some(app) = apps.get(uuid) {
+            // Check if the task handle is still alive
+            if app.handle.is_finished() {
+                // App completed naturally, clean it up
+                let removed = apps.remove(uuid);
+                if let Some(app) = removed {
+                    info!("🧹 Auto-cleaned completed app {} (PID {})", uuid, app.pid);
+                }
+                false
+            } else {
+                true
+            }
+        } else {
+            false
+        }
     }
     
     /// Get running app info
@@ -73,11 +88,38 @@ impl ProcessManager {
         self.running_apps.read().await.get(uuid).map(|app| app.pid)
     }
     
+    /// Clean up any completed apps (zombies)
+    pub async fn cleanup_zombies(&self) -> usize {
+        let mut apps = self.running_apps.write().await;
+        let mut cleaned = 0;
+        
+        let zombies: Vec<Uuid> = apps
+            .iter()
+            .filter(|(_, app)| app.handle.is_finished())
+            .map(|(uuid, _)| *uuid)
+            .collect();
+        
+        for uuid in zombies {
+            if let Some(app) = apps.remove(&uuid) {
+                info!("🧹 Cleaned up zombie app {} (PID {})", uuid, app.pid);
+                cleaned += 1;
+            }
+        }
+        
+        cleaned
+    }
+    
     /// Stop a running app
     pub async fn stop_app(&self, uuid: &Uuid) -> Result<(), String> {
         let mut apps = self.running_apps.write().await;
         
         if let Some(app) = apps.remove(uuid) {
+            // Check if already finished
+            if app.handle.is_finished() {
+                info!("🧹 App {} (PID {}) already completed, cleaning up", uuid, app.pid);
+                return Ok(());
+            }
+            
             info!("🛑 Stopping app {} (PID {})", uuid, app.pid);
             
             // Send stop signal
@@ -96,7 +138,9 @@ impl ProcessManager {
             
             Ok(())
         } else {
-            Err(format!("App {} is not running", uuid))
+            // Not an error - app may have already completed
+            info!("ℹ️ App {} is not running (may have completed naturally)", uuid);
+            Ok(())
         }
     }
     

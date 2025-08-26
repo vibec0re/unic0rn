@@ -55,6 +55,9 @@ pub async fn handle_websocket(socket: WebSocket, state: AppState) {
     
     let mut session = WebSocketSession::new(completion_tx.clone(), tty_output_tx.clone());
     
+    // Register this WebSocket session with the RestartManager for notifications
+    state.restart_manager.register_ws_session(tx.clone()).await;
+    
     // Task to send messages from channel to WebSocket
     let send_task = tokio::spawn({
         let mut sender = sender;

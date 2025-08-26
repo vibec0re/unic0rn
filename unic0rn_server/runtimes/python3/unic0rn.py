@@ -8,7 +8,7 @@ import sys
 
 _manifest = None
 
-def app(name, author, version, description, contact=""):
+def app(name, author="Unknown", version="1.0.0", description="", contact="", auto_restart=False, restart_policy="Never"):
     """
     Decorator to mark the main function and provide app metadata.
     
@@ -17,7 +17,8 @@ def app(name, author, version, description, contact=""):
             name="My App",
             author="developer",
             version="1.0.0",
-            description="A cool Python app"
+            description="A cool Python app",
+            auto_restart=True
         )
         def main():
             print("Hello from Python!")
@@ -29,7 +30,11 @@ def app(name, author, version, description, contact=""):
             "author": author,
             "version": version,
             "description": description,
-            "contact": contact
+            "contact": contact,
+            "options": {
+                "auto_restart": auto_restart,
+                "restart_policy": restart_policy
+            }
         }
         
         @functools.wraps(func)

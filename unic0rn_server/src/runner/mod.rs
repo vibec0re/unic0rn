@@ -187,7 +187,7 @@ impl WasmRunner {
         self.manifest_extractor.extract_from_wasm(wasm).await
     }
     
-    pub async fn extract_python_manifest(&self, script: &[u8]) -> Result<unic0rn_data::AppManifest, String> {
+    pub async fn extract_python_manifest(&self, script: &[u8]) -> Result<(unic0rn_data::AppManifest, bool), String> {
         self.manifest_extractor.extract_from_python(script).await
     }
     

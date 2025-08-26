@@ -156,7 +156,7 @@ impl Repository {
         tracing::debug!("🐍 Extracting manifest from Python script: {}", script_name);
         
         // Extract manifest - require proper decorator
-        let manifest = self.runner.extract_python_manifest(&script_content).await
+        let (manifest, auto_restart) = self.runner.extract_python_manifest(&script_content).await
             .map_err(|e| {
                 tracing::error!("❌ Python script missing @unic0rn.app decorator: {}", e);
                 AppError::InvalidWasm(
@@ -175,6 +175,11 @@ impl Repository {
         metadata.runtime_type = RuntimeType::PythonScript;
         metadata.script_name = Some(script_name.clone());
         metadata.about.contact = manifest.contact;
+        
+        // Set auto_restart if specified in decorator
+        if auto_restart {
+            metadata.options.auto_restart = true;
+        }
         
         // Set runtime selection for Python
         metadata.runtime_selection = unic0rn_data::RuntimeSelection::Python {

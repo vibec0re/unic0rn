@@ -7,7 +7,7 @@ fn default_run_group() -> String {
 }
 
 // Simple metadata with regular Strings!
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppAbout {
     pub name: String,
     pub version: String,
@@ -94,7 +94,7 @@ impl RuntimeSelection {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppMetadata {
     pub uuid: Uuid,
     pub about: AppAbout,
@@ -111,7 +111,7 @@ pub struct AppMetadata {
     pub options: AppOptions, // App execution options (restart policy, etc)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RuntimeConfig {
     pub memory_limit: String,
     pub timeout_seconds: u64,
@@ -119,7 +119,7 @@ pub struct RuntimeConfig {
     pub auto_restart: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppOptions {
     #[serde(default)]
     pub restart_policy: RestartPolicy,
@@ -155,7 +155,7 @@ impl Default for AppOptions {
     fn default() -> Self {
         Self {
             restart_policy: RestartPolicy::Never,
-            max_restarts: 3,
+            max_restarts: 10,  // Now means max rapid restarts in 5-second window
             restart_delay_ms: 1000,
             exponential_backoff: true,
             max_backoff_ms: 30000,
@@ -165,11 +165,11 @@ impl Default for AppOptions {
     }
 }
 
-fn default_max_restarts() -> u32 { 3 }
+fn default_max_restarts() -> u32 { 10 }  // Max rapid restarts in 5s window
 fn default_restart_delay_ms() -> u64 { 1000 }
 fn default_max_backoff_ms() -> u64 { 30000 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AppStatus {
     Stopped,
     Starting,
@@ -402,7 +402,7 @@ pub enum ClientMessage {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppInfo {
     pub metadata: AppMetadata,
     pub status: AppStatus,
@@ -414,7 +414,7 @@ pub struct AppInfo {
     pub last_restart: Option<DateTime<Utc>>, // When was the last restart
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OutputLine {
     pub timestamp: DateTime<Utc>,
     pub output_type: OutputType,
@@ -470,7 +470,7 @@ pub enum AppError {
     Internal(String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceStats {
     pub memory_bytes: u64,
     pub memory_limit: u64,

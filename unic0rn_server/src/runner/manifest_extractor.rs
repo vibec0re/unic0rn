@@ -131,7 +131,7 @@ impl ManifestExtractor {
     pub async fn extract_from_python(
         &self,
         script_content: &[u8],
-    ) -> Result<AppManifest, String> {
+    ) -> Result<(AppManifest, bool), String> {
         // This would use the Python runtime to extract the manifest
         // For now, we'll parse it directly from the script
         let script_str = String::from_utf8_lossy(script_content);
@@ -183,6 +183,11 @@ impl ManifestExtractor {
             manifest.description = cap[1].to_string();
         }
         
-        Ok(manifest)
+        // Extract auto_restart option
+        let auto_restart = regex::Regex::new(r#"auto_restart\s*=\s*(True|true)"#)
+            .unwrap()
+            .is_match(&script_str);
+        
+        Ok((manifest, auto_restart))
     }
 }
