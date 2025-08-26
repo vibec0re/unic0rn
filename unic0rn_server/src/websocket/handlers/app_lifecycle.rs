@@ -49,6 +49,16 @@ pub async fn start_app(
     session.attached_tty.insert(uuid);
     let tty_tx = Some(session.tty_output_tx.clone());
     
+    // Register TTY channel with RestartManager so auto-restarts can use it
+    state.restart_manager.register_tty(uuid, session.tty_output_tx.clone()).await;
+    
+    // Check if app has auto-restart enabled and register completion channel
+    if let Ok(app_info) = state.repository.get_app(uuid).await {
+        if app_info.metadata.options.auto_restart {
+            state.restart_manager.register_completion(uuid, session.completion_tx.clone()).await;
+        }
+    }
+    
     // Start app using new unified runner API
     let start_result = state.runner
         .start_app(

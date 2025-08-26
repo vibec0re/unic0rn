@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, mpsc};
 use tokio::time::sleep;
 use uuid::Uuid;
 use tracing::{info, warn, error};
+use chrono::Utc;
 
-use unic0rn_data::{AppOptions, RestartPolicy, StopReason};
+use unic0rn_data::{AppOptions, AppStatus, RestartPolicy, ServerMessage, StopReason};
 
 #[derive(Debug, Clone)]
 struct RestartState {
@@ -18,14 +19,63 @@ struct RestartState {
     consecutive_failures: u32,
 }
 
+#[derive(Clone)]
 pub struct RestartManager {
     states: Arc<RwLock<HashMap<Uuid, RestartState>>>,
+    // Channel to send WebSocket notifications
+    ws_tx: Arc<RwLock<Vec<mpsc::Sender<ServerMessage>>>>,
+    // Channel to send TTY output  
+    tty_txs: Arc<RwLock<HashMap<Uuid, mpsc::UnboundedSender<(Uuid, Vec<u8>)>>>>,
+    // Completion channels for auto-restart apps
+    completion_txs: Arc<RwLock<HashMap<Uuid, mpsc::Sender<Uuid>>>>,
 }
 
 impl RestartManager {
     pub fn new() -> Self {
         Self {
             states: Arc::new(RwLock::new(HashMap::new())),
+            ws_tx: Arc::new(RwLock::new(Vec::new())),
+            tty_txs: Arc::new(RwLock::new(HashMap::new())),
+            completion_txs: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+    
+    /// Register a completion channel for an app
+    pub async fn register_completion(&self, uuid: Uuid, tx: mpsc::Sender<Uuid>) {
+        let mut txs = self.completion_txs.write().await;
+        txs.insert(uuid, tx);
+    }
+    
+    /// Register a WebSocket session for notifications
+    pub async fn register_ws_session(&self, tx: mpsc::Sender<ServerMessage>) {
+        let mut sessions = self.ws_tx.write().await;
+        sessions.push(tx);
+    }
+    
+    /// Register a TTY output channel for an app
+    pub async fn register_tty(&self, uuid: Uuid, tx: mpsc::UnboundedSender<(Uuid, Vec<u8>)>) {
+        let mut ttys = self.tty_txs.write().await;
+        ttys.insert(uuid, tx);
+    }
+    
+    /// Broadcast a message to all connected WebSocket sessions
+    async fn broadcast_message(&self, msg: ServerMessage) {
+        let sessions = self.ws_tx.read().await;
+        let mut dead_sessions = Vec::new();
+        
+        for (idx, tx) in sessions.iter().enumerate() {
+            if tx.send(msg.clone()).await.is_err() {
+                dead_sessions.push(idx);
+            }
+        }
+        
+        // Clean up dead sessions
+        if !dead_sessions.is_empty() {
+            drop(sessions);
+            let mut sessions = self.ws_tx.write().await;
+            for idx in dead_sessions.iter().rev() {
+                sessions.swap_remove(*idx);
+            }
         }
     }
     
@@ -178,16 +228,57 @@ impl RestartManager {
         // Restart the app!
         info!("🔄 Restarting app {} (attempt #{})", uuid, restart_count);
         
-        // Start app without completion handler to avoid infinite loop
+        // IMPORTANT: Stop the app first to clean up process_manager state
+        // The app has already completed, but we need to clean up its registration
+        let _ = runner.stop_app(uuid).await;
+        info!("🧹 Cleaned up process state for app {} before restart", uuid);
+        
+        // Get TTY channel if available for this app
+        let tty_tx = {
+            let ttys = self.tty_txs.read().await;
+            ttys.get(&uuid).cloned()
+        };
+        
+        // For auto-restart apps, use the registered completion channel
+        // This ensures continuous restarts as the WebSocket session will handle it
+        let completion_tx = if app_info.metadata.options.auto_restart {
+            let txs = self.completion_txs.read().await;
+            txs.get(&uuid).cloned()
+        } else {
+            None
+        };
+        
+        // Start app with appropriate completion handler
         match runner.start_app(
             uuid,
             repository.clone(),
             rungroups.clone(),
-            None,  // No completion handler for auto-restart
-            None,  // No TTY for auto-restart
+            completion_tx,  // Will be Some for auto-restart apps
+            tty_tx,  // Include TTY support for auto-restarted apps!
         ).await {
             Ok(pid) => {
                 info!("✅ App {} restarted with PID {}", uuid, pid);
+                
+                // Update repository status
+                let status_result = repository.update_status(
+                    uuid,
+                    AppStatus::Running {
+                        pid,
+                        started_at: Utc::now(),
+                    },
+                );
+                info!("📊 Updated repository status for {}: {:?}", uuid, status_result);
+                
+                // Register with rungroups
+                rungroups.register_running(uuid, &app_info.metadata.run_group).await;
+                info!("📋 Registered app {} with rungroup {}", uuid, app_info.metadata.run_group);
+                
+                // Notify all WebSocket clients about the restart
+                let sessions_count = self.ws_tx.read().await.len();
+                info!("📡 Broadcasting AppStarted to {} WebSocket sessions", sessions_count);
+                self.broadcast_message(ServerMessage::AppStarted { uuid, pid }).await;
+                info!("📡 Notified WebSocket clients about app {} restart", uuid);
+                
                 // If it runs for > 10 seconds, consider it successful
                 let states = self.states.clone();
                 tokio::spawn(async move {
@@ -203,6 +294,12 @@ impl RestartManager {
             }
             Err(e) => {
                 error!("❌ Failed to restart app {}: {}", uuid, e);
+                
+                // Notify WebSocket clients about the failure
+                self.broadcast_message(ServerMessage::AppStopped { 
+                    uuid, 
+                    reason: StopReason::Crashed(format!("Failed to restart: {}", e)) 
+                }).await;
             }
         }
     }
