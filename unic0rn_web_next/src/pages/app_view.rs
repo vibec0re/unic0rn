@@ -17,11 +17,12 @@ pub fn app_view(props: &AppViewProps) -> Html {
     let rungroup_ctx = use_rungroup_context();
     let navigator = use_navigator().unwrap();
     
-    // Select app from route if provided, or select first app if at root
+    // Select app from route if provided, or navigate to first app if at root
     use_effect_with((props.app_id.clone(), app_ctx.apps.len(), rungroup_ctx.groups.len()), {
         let app_ctx = app_ctx.clone();
         let rungroup_ctx = rungroup_ctx.clone();
         let app_id = props.app_id.clone();
+        let navigator = navigator.clone();
         move |_| {
             if let Some(id_str) = &app_id {
                 // Route has an app ID - select it
@@ -32,11 +33,12 @@ pub fn app_view(props: &AppViewProps) -> Html {
                     }
                 }
             } else if app_ctx.selected_app.is_none() && !app_ctx.apps.is_empty() && !rungroup_ctx.groups.is_empty() {
-                // No app in route and no app selected - select first app in first group
+                // No app in route and no app selected - navigate to first app in first group
                 let first_group = &rungroup_ctx.groups[0].name;
                 if let Some(first_app) = app_ctx.apps.iter()
                     .find(|a| a.metadata.run_group == *first_group) {
-                    app_ctx.dispatch(AppAction::SelectApp(Some(first_app.metadata.uuid)));
+                    // Navigate to the app - this will trigger selection via the route
+                    navigator.push(&Route::AppDetail { id: first_app.metadata.uuid.to_string() });
                 }
             }
         }

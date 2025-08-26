@@ -145,12 +145,16 @@ pub fn handle_server_message(
                 unic0rn_data::ClientMessage::ListApps
             ));
             
-            // Select the app
-            app_dispatch(AppAction::SelectApp(Some(uuid)));
+            // Don't select here - let the router handle it via navigation
+            // The app will be selected when the route changes to /app/{uuid}
             
-            // Navigate to the app using window.location
+            // Navigate using router (we need to pass navigation through context or use window.history)
+            // Since we're in a handler without access to hooks, use browser history API properly
             let nav_uuid = uuid.to_string();
-            let js_code = format!("window.location.href = '/app/{}';", nav_uuid);
+            let js_code = format!(
+                "window.history.pushState(null, '', '/app/{}'); window.dispatchEvent(new PopStateEvent('popstate'));", 
+                nav_uuid
+            );
             eval(&js_code);
         }
         ServerMessage::AppUpdated { uuid } => {
