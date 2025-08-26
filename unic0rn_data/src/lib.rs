@@ -155,7 +155,7 @@ impl Default for AppOptions {
     fn default() -> Self {
         Self {
             restart_policy: RestartPolicy::Never,
-            max_restarts: 3,
+            max_restarts: 10,  // Now means max rapid restarts in 5-second window
             restart_delay_ms: 1000,
             exponential_backoff: true,
             max_backoff_ms: 30000,
@@ -165,7 +165,7 @@ impl Default for AppOptions {
     }
 }
 
-fn default_max_restarts() -> u32 { 3 }
+fn default_max_restarts() -> u32 { 10 }  // Max rapid restarts in 5s window
 fn default_restart_delay_ms() -> u64 { 1000 }
 fn default_max_backoff_ms() -> u64 { 30000 }
 

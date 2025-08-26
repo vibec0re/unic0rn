@@ -13,10 +13,11 @@ use unic0rn_data::{AppOptions, AppStatus, RestartPolicy, ServerMessage, StopReas
 
 #[derive(Debug, Clone)]
 struct RestartState {
-    restart_count: u32,
+    restart_count: u32,  // Total lifetime restarts
     last_restart: Instant,
     last_backoff_ms: u64,
     consecutive_failures: u32,
+    recent_restarts: Vec<Instant>,  // Track recent restart timestamps for rate limiting
 }
 
 #[derive(Clone)]
@@ -108,11 +109,20 @@ impl RestartManager {
             }
         }
         
-        // Check if we've hit max restarts
+        // Check for rapid restart rate limiting (e.g., 10 restarts in 5 seconds)
         let states = self.states.read().await;
         if let Some(state) = states.get(&uuid) {
-            if state.restart_count >= options.max_restarts {
-                warn!("⚠️ App {} hit max restarts ({}), not restarting", uuid, options.max_restarts);
+            // Clean up old restart timestamps (older than 5 seconds)
+            let now = Instant::now();
+            let recent_count = state.recent_restarts
+                .iter()
+                .filter(|&&t| now.duration_since(t) < Duration::from_secs(5))
+                .count();
+            
+            // Default: max 10 restarts within 5 seconds window
+            let max_rapid_restarts = options.max_restarts.min(10);
+            if recent_count >= max_rapid_restarts as usize {
+                warn!("⚠️ App {} restarting too rapidly ({} restarts in 5s), cooling down", uuid, recent_count);
                 return false;
             }
         }
@@ -128,6 +138,7 @@ impl RestartManager {
             last_restart: Instant::now(),
             last_backoff_ms: options.restart_delay_ms,
             consecutive_failures: 0,
+            recent_restarts: Vec::new(),
         });
         
         let delay_ms = if options.exponential_backoff {
@@ -146,18 +157,26 @@ impl RestartManager {
     /// Record a restart attempt
     pub async fn record_restart(&self, uuid: Uuid) {
         let mut states = self.states.write().await;
+        let now = Instant::now();
+        
         let state = states.entry(uuid).or_insert(RestartState {
             restart_count: 0,
-            last_restart: Instant::now(),
+            last_restart: now,
             last_backoff_ms: 1000,
             consecutive_failures: 0,
+            recent_restarts: Vec::new(),
         });
         
         state.restart_count += 1;
-        state.last_restart = Instant::now();
+        state.last_restart = now;
         state.consecutive_failures += 1;
         
-        info!("🔄 Recorded restart #{} for app {}", state.restart_count, uuid);
+        // Add to recent restarts and clean up old ones (older than 5 seconds)
+        state.recent_restarts.push(now);
+        state.recent_restarts.retain(|&t| now.duration_since(t) < Duration::from_secs(5));
+        
+        info!("🔄 Recorded restart #{} for app {} (recent: {} in 5s)", 
+              state.restart_count, uuid, state.recent_restarts.len());
     }
     
     /// Record successful run (resets consecutive failures)
@@ -166,7 +185,13 @@ impl RestartManager {
         if let Some(state) = states.get_mut(&uuid) {
             state.consecutive_failures = 0;
             state.last_backoff_ms = 1000; // Reset backoff
-            info!("✅ Reset failure count for app {}", uuid);
+            
+            // Clean up old restart timestamps
+            let now = Instant::now();
+            state.recent_restarts.retain(|&t| now.duration_since(t) < Duration::from_secs(5));
+            
+            info!("✅ Reset failure count for app {} (recent restarts: {} in 5s)", 
+                  uuid, state.recent_restarts.len());
         }
     }
     
