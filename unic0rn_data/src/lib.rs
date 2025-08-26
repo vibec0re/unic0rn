@@ -206,6 +206,9 @@ pub enum ServerMessage {
     AppUpdated {
         uuid: Uuid,
     },
+    AppDeleted {
+        uuid: Uuid,
+    },
     MetadataUpdated {
         uuid: Uuid,
     },

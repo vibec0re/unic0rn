@@ -166,8 +166,8 @@ pub async fn delete_app(
     // Delete from repository
     match state.repository.delete_app(uuid).await {
         Ok(_) => {
-            // No AppDeleted message in the enum, just return success via AppList
-            None
+            // Send AppDeleted message so client knows to navigate
+            Some(ServerMessage::AppDeleted { uuid })
         }
         Err(e) => Some(ServerMessage::Error {
             code: ErrorCode::InternalError,

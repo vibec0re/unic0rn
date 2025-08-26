@@ -78,6 +78,31 @@ pub fn app_view(props: &AppViewProps) -> Html {
         }
     });
     
+    // Periodic refresh for running apps (every 5 seconds)
+    {
+        let ws_ctx = ws_ctx.clone();
+        let app_ctx = app_ctx.clone();
+        use_effect_with(ws_ctx.connected, move |connected| {
+            let interval = if *connected {
+                let ws_ctx = ws_ctx.clone();
+                let app_ctx = app_ctx.clone();
+                Some(gloo::timers::callback::Interval::new(5000, move || {
+                    // Only refresh if there are running apps
+                    if app_ctx.apps.iter().any(|app| matches!(app.status, unic0rn_data::AppStatus::Running { .. })) {
+                        ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                            unic0rn_data::ClientMessage::ListApps
+                        ));
+                    }
+                }))
+            } else {
+                None
+            };
+            
+            // Return cleanup function that drops the interval
+            move || drop(interval)
+        });
+    }
+    
     // Request files when app is selected
     use_effect_with(app_ctx.selected_app, {
         let ws_ctx = ws_ctx.clone();

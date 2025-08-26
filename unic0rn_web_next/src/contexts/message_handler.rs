@@ -159,6 +159,29 @@ pub fn handle_server_message(
         }
         ServerMessage::AppUpdated { uuid } => {
             gloo::console::log!("App updated:", uuid.to_string());
+            // Request fresh app list to get the updated state
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::ListApps
+            ));
+        }
+        ServerMessage::AppDeleted { uuid } => {
+            gloo::console::log!("🗑️ App deleted:", uuid.to_string());
+            
+            // Remove from local state
+            app_dispatch(AppAction::RemoveApp(uuid));
+            
+            // Navigate to root if this was the selected app
+            // Using history API since we're in a handler without router access
+            let js_code = "if (window.location.pathname.includes('/app/')) { 
+                window.history.pushState(null, '', '/'); 
+                window.dispatchEvent(new PopStateEvent('popstate'));
+            }";
+            eval(js_code);
+            
+            // Request fresh app list
+            ws_dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                unic0rn_data::ClientMessage::ListApps
+            ));
         }
         ServerMessage::MetadataUpdated { uuid } => {
             gloo::console::log!("✨ Metadata updated for app:", uuid.to_string());
