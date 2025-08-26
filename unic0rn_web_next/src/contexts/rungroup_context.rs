@@ -48,6 +48,10 @@ impl Reducible for RunGroupState {
                 for group in &state.groups {
                     state.active_groups.insert(group.name.clone(), false);
                 }
+                // Auto-select first group if none selected
+                if state.selected_group.is_none() && !state.groups.is_empty() {
+                    state.selected_group = Some(state.groups[0].name.clone());
+                }
             }
             RunGroupAction::SelectGroup(group) => {
                 state.selected_group = group;

@@ -23,7 +23,20 @@ pub fn file_entry(props: &FileEntryProps) -> Html {
         format_file_size(props.size) 
     };
     
-    let icon = if props.is_dir { "📁" } else { "📄" };
+    let icon = if props.is_dir { 
+        "📁" 
+    } else {
+        match props.name.split('.').last() {
+            Some("rs") => "🦀",
+            Some("py") => "🐍",
+            Some("js") | Some("ts") => "📜",
+            Some("wasm") => "🦄",
+            Some("toml") | Some("yaml") | Some("json") => "⚙️",
+            Some("md") | Some("txt") => "📝",
+            Some("png") | Some("jpg") | Some("jpeg") | Some("gif") => "🖼️",
+            _ => "📄",
+        }
+    };
     
     let on_click = if props.is_dir {
         let path = props.path.clone();

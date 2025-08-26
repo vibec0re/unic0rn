@@ -13,6 +13,7 @@ pub struct AppState {
     pub file_viewer: Option<(String, Vec<u8>)>, // (filename, content)
     pub error_message: Option<String>,
     pub pending_download: Option<(Uuid, String)>, // Track file being downloaded
+    pub show_upload_modal: bool, // Track upload modal visibility
 }
 
 impl PartialEq for AppState {
@@ -34,6 +35,7 @@ impl Default for AppState {
             file_viewer: None,
             error_message: None,
             pending_download: None,
+            show_upload_modal: false,
         }
     }
 }
@@ -56,6 +58,8 @@ pub enum AppAction {
     ClearError,
     SetPendingDownload(Uuid, String),
     ClearPendingDownload,
+    ShowUploadModal,
+    HideUploadModal,
 }
 
 impl Reducible for AppState {
@@ -147,6 +151,12 @@ impl Reducible for AppState {
             }
             AppAction::ClearPendingDownload => {
                 state.pending_download = None;
+            }
+            AppAction::ShowUploadModal => {
+                state.show_upload_modal = true;
+            }
+            AppAction::HideUploadModal => {
+                state.show_upload_modal = false;
             }
         }
         

@@ -5,6 +5,7 @@ pub struct FileHeaderProps {
     pub on_create_dir: Callback<String>,
     pub on_upload: Callback<(String, Vec<u8>)>,
     pub current_dir: String,
+    pub title: String,
 }
 
 #[function_component(FileHeader)]
@@ -71,19 +72,20 @@ pub fn file_header(props: &FileHeaderProps) -> Html {
     html! {
         <div class="file-manager-header">
             <div class="file-manager-header-row">
-                <span class="file-manager-header-title">{"FILES:"}</span>
+                <span class="file-manager-header-title">{&props.title}</span>
                 <div class="file-manager-actions">
                     <button 
                         class="cyber-btn file-manager-btn"
                         onclick={on_create_dir}
                     >
-                        {"[📁] MKDIR"}
+                        {"📁 New Dir"}
                     </button>
                     <label class="cyber-btn file-manager-btn">
-                        {"[📄] UPLOAD"}
+                        {"📤 Upload"}
                         <input 
                             type="file" 
                             class="file-manager-upload-input"
+                            style="display: none;"
                             onchange={onchange}
                         />
                     </label>

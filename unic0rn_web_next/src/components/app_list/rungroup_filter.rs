@@ -1,10 +1,13 @@
 use yew::prelude::*;
 use unic0rn_data::RunGroupInfo;
 
-#[derive(Properties, Clone)]
+#[derive(Properties, Clone, Default)]
 pub struct RunGroupFilterProps {
+    #[prop_or_default]
     pub groups: Vec<RunGroupInfo>,
+    #[prop_or_default]
     pub active_group: Option<String>,
+    #[prop_or_default]
     pub on_select: Callback<Option<String>>,
 }
 

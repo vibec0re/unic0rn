@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use crate::contexts::{use_app_context, use_websocket, use_rungroup_context, AppAction};
-use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal, NavBar, StatusBar};
+use crate::components::{AppList, TerminalPanel, ControlsPanel, FileViewer, ErrorModal, NavBar, StatusBar, UploadModal};
 
 #[derive(Properties, PartialEq)]
 pub struct AppViewProps {
@@ -13,7 +13,7 @@ pub fn app_view(props: &AppViewProps) -> Html {
     let app_ctx = use_app_context();
     let ws_ctx = use_websocket();
     let rungroup_ctx = use_rungroup_context();
-    let _show_upload = use_state(|| false);
+    // Upload modal is now handled through AppContext
     
     // Select app from route if provided, or select first app if at root
     use_effect_with((props.app_id.clone(), app_ctx.apps.len(), rungroup_ctx.groups.len()), {
@@ -112,6 +112,18 @@ pub fn app_view(props: &AppViewProps) -> Html {
             } else {
                 html! {}
             }}
+            
+            // Upload modal
+            <UploadModal
+                show={app_ctx.show_upload_modal}
+                on_close={{
+                    let app_ctx_upload = app_ctx.clone();
+                    Callback::from(move |_| {
+                        app_ctx_upload.dispatch(AppAction::HideUploadModal);
+                    })
+                }}
+                updating_app={None}
+            />
             
             // Error modal
             <ErrorModal

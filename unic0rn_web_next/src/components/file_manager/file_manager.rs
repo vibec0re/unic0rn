@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use crate::contexts::{use_app_context, use_websocket, AppAction};
+use crate::contexts::{use_app_context, use_websocket};
 use unic0rn_data::ClientMessage;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::FileReader;
@@ -17,6 +17,23 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
     
     let current_path = use_state(|| "/".to_string());
     let upload_ref = use_node_ref();
+    
+    // Auto-refresh files when app changes or reconnects
+    {
+        let ws_ctx = ws_ctx.clone();
+        let current_path = current_path.clone();
+        use_effect_with((app_uuid, ws_ctx.connected), move |(uuid, connected)| {
+            if *connected {
+                ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                    ClientMessage::ListFiles { 
+                        uuid: *uuid, 
+                        path: (*current_path).clone() 
+                    }
+                ));
+            }
+            || {}
+        });
+    }
     
     // Get files for this app
     let files = app_ctx.app_files.get(&app_uuid).cloned().unwrap_or_default();
@@ -74,18 +91,20 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                         let file_name = file.name();
                         let reader = FileReader::new().unwrap();
                         
-                        let ws_ctx = ws_ctx.clone();
-                        let current_path = current_path.clone();
+                        let ws_ctx_clone = ws_ctx.clone();
+                        let current_path_clone = (*current_path).clone();
+                        let reader_clone = reader.clone();
+                        
                         let closure = Closure::wrap(Box::new(move |_: web_sys::Event| {
-                            if let Ok(result) = reader.result() {
+                            if let Ok(result) = reader_clone.result() {
                                 if let Some(array_buffer) = result.dyn_ref::<js_sys::ArrayBuffer>() {
                                     let array = js_sys::Uint8Array::new(array_buffer);
                                     let bytes = array.to_vec();
                                     
-                                    ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                    ws_ctx_clone.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                         ClientMessage::UploadFile {
                                             uuid: app_uuid,
-                                            filename: format!("{}{}", *current_path, file_name),
+                                            filename: format!("{}{}", current_path_clone, file_name),
                                             data: bytes,
                                         }
                                     ));
@@ -93,8 +112,7 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                             }
                         }) as Box<dyn FnMut(web_sys::Event)>);
                         
-                        let reader_clone = reader.clone();
-                        reader_clone.set_onload(Some(closure.as_ref().unchecked_ref()));
+                        reader.set_onload(Some(closure.as_ref().unchecked_ref()));
                         closure.forget();
                         let _ = reader.read_as_array_buffer(&file);
                     }
@@ -103,14 +121,7 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
         })
     };
     
-    // Refresh files
-    let on_refresh = {
-        let navigate_to = navigate_to.clone();
-        let current = (*current_path).clone();
-        Callback::from(move |_| {
-            navigate_to.emit(current.clone());
-        })
-    };
+    // Auto-refresh handles updates - no manual refresh needed!
     
     // Create directory
     let on_mkdir = {
@@ -141,9 +152,6 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                     <div class="file-manager-actions">
                         <button class="file-manager-btn cyber-btn" onclick={on_upload.clone()}>
                             {"📤 Upload"}
-                        </button>
-                        <button class="file-manager-btn cyber-btn" onclick={on_refresh}>
-                            {"🔄 Refresh"}
                         </button>
                         <button class="file-manager-btn cyber-btn" onclick={on_mkdir}>
                             {"📁 New Dir"}
@@ -184,7 +192,8 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                 
                                 let on_click = if is_dir {
                                     let navigate_to = navigate_to.clone();
-                                    Callback::from(move |_| navigate_to.emit(file_path.clone()))
+                                    let path_clone = file_path.clone();
+                                    Callback::from(move |_| navigate_to.emit(path_clone.clone()))
                                 } else {
                                     let ws_ctx = ws_ctx.clone();
                                     let filename = file_name.clone();
@@ -199,26 +208,26 @@ pub fn file_manager(props: &FileManagerProps) -> Html {
                                 };
                                 
                                 let on_delete = {
-                                    let ws_ctx = ws_ctx.clone();
+                                    let ws_ctx_del = ws_ctx.clone();
                                     if is_dir {
-                                        let path = file_path.clone();
+                                        let path_del = file_path.clone();
                                         Callback::from(move |e: MouseEvent| {
                                             e.stop_propagation();
-                                            ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                            ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                 ClientMessage::DeleteDir {
                                                     uuid: app_uuid,
-                                                    path: path.clone(),
+                                                    path: path_del.clone(),
                                                 }
                                             ));
                                         })
                                     } else {
-                                        let filename = file_name.clone();
+                                        let filename_del = file_name.clone();
                                         Callback::from(move |e: MouseEvent| {
                                             e.stop_propagation();
-                                            ws_ctx.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
+                                            ws_ctx_del.dispatch(crate::contexts::ws_context::WebSocketAction::SendMessage(
                                                 ClientMessage::DeleteFile {
                                                     uuid: app_uuid,
-                                                    filename: filename.clone(),
+                                                    filename: filename_del.clone(),
                                                 }
                                             ));
                                         })

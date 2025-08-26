@@ -5,6 +5,7 @@ use uuid::Uuid;
 pub struct DirectoryNavigatorProps {
     pub current_dir: String,
     pub app_uuid: Uuid,
+    pub on_navigate: Callback<String>,
     pub on_navigate_parent: Callback<()>,
     pub on_delete_dir: Callback<String>,
 }
@@ -33,15 +34,47 @@ pub fn directory_navigator(props: &DirectoryNavigatorProps) -> Html {
         Callback::from(move |_| callback.emit(()))
     };
     
+    // Generate breadcrumb navigation
+    let breadcrumbs = {
+        let parts: Vec<&str> = props.current_dir.split('/').filter(|s| !s.is_empty()).collect();
+        let mut path = String::from("/");
+        let mut crumbs = vec![(path.clone(), "/".to_string())];
+        
+        for part in parts {
+            if !path.ends_with('/') {
+                path.push('/');
+            }
+            path.push_str(part);
+            crumbs.push((path.clone(), part.to_string()));
+        }
+        crumbs
+    };
+    
     html! {
         <>
-            <div class="file-entry">
-                <button
-                    onclick={on_delete}
-                    class="file-entry-rmdir-btn hover:border-red-500 hover:text-red-400"
-                >
-                    {"[RMDIR THIS DIR]"}
-                </button>
+            <div class="file-manager-breadcrumbs">
+                {for breadcrumbs.iter().enumerate().map(|(i, (path, name))| {
+                    let is_current = i == breadcrumbs.len() - 1;
+                    if is_current {
+                        html! {
+                            <span class="breadcrumb-item current">{name}</span>
+                        }
+                    } else {
+                        let path = path.clone();
+                        let on_navigate = props.on_navigate.clone();
+                        html! {
+                            <>
+                                <span 
+                                    class="breadcrumb-item clickable"
+                                    onclick={Callback::from(move |_| on_navigate.emit(path.clone()))}
+                                >
+                                    {name}
+                                </span>
+                                <span class="breadcrumb-separator">{" / "}</span>
+                            </>
+                        }
+                    }
+                })}
             </div>
             
             <div class="file-entry">
@@ -50,10 +83,25 @@ pub fn directory_navigator(props: &DirectoryNavigatorProps) -> Html {
                     onclick={on_parent}
                 >
                     <span class="file-entry-parent-label">
-                        {"📁 [..]"}
+                        {"⬆️ .. (parent directory)"}
                     </span>
                 </div>
             </div>
+            
+            {if props.current_dir != "/" {
+                html! {
+                    <div class="file-entry">
+                        <button
+                            onclick={on_delete}
+                            class="file-entry-rmdir-btn cyber-btn danger"
+                        >
+                            {"🗑️ Delete Current Directory"}
+                        </button>
+                    </div>
+                }
+            } else {
+                html! {}
+            }}
         </>
     }
 }

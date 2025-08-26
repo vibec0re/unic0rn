@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use crate::contexts::{use_app_context, use_rungroup_context, use_websocket, AppAction};
-use unic0rn_data::{AppInfo, ClientMessage};
+use unic0rn_data::AppInfo;
 use super::{
     app_card_item::AppCardItem,
     rungroup_filter::RunGroupFilter,
@@ -22,11 +22,11 @@ pub fn app_list(_props: &AppListProps) -> Html {
     let selected_group = &rungroup_ctx.selected_group;
     
     // Filter apps by selected run group
-    let filtered_apps: Vec<&AppInfo> = if selected_group == "all" {
+    let filtered_apps: Vec<&AppInfo> = if selected_group.as_deref() == Some("all") || selected_group.is_none() {
         apps.iter().collect()
     } else {
         apps.iter()
-            .filter(|app| app.metadata.run_group == *selected_group)
+            .filter(|app| Some(app.metadata.run_group.clone()) == *selected_group)
             .collect()
     };
     
@@ -38,22 +38,29 @@ pub fn app_list(_props: &AppListProps) -> Html {
     };
     
     let on_new_app = {
-        let ws_ctx = ws_ctx.clone();
+        let app_ctx = app_ctx.clone();
         Callback::from(move |_| {
-            // Open upload modal or trigger new app flow
-            gloo::console::log!("New app requested");
+            app_ctx.dispatch(AppAction::ShowUploadModal);
         })
     };
     
     html! {
         <div class="app-list-container">
             <AppListHeader 
-                title={"🦄 APPS"} 
                 on_new_app={on_new_app}
             />
             
             <div class="app-list-controls">
-                <RunGroupFilter />
+                <RunGroupFilter 
+                    groups={rungroup_ctx.groups.clone()}
+                    active_group={selected_group.clone()}
+                    on_select={{
+                        let rungroup_ctx = rungroup_ctx.clone();
+                        Callback::from(move |group| {
+                            rungroup_ctx.dispatch(crate::contexts::rungroup_context::RunGroupAction::SelectGroup(group));
+                        })
+                    }}
+                />
             </div>
             
             <div class="app-list-content">
@@ -75,8 +82,9 @@ pub fn app_list(_props: &AppListProps) -> Html {
                                     <AppCardItem
                                         key={uuid.to_string()}
                                         app={(*app).clone()}
-                                        selected={selected}
-                                        on_click={on_select.clone()}
+                                        is_selected={selected}
+                                        on_select={on_select.clone()}
+                                        metrics={app_ctx.metrics.get(&uuid).cloned()}
                                     />
                                 }
                             })}
@@ -86,9 +94,10 @@ pub fn app_list(_props: &AppListProps) -> Html {
             </div>
             
             <AppListFooter 
-                total_apps={apps.len()}
-                visible_apps={filtered_apps.len()}
-                selected_group={selected_group.clone()}
+                total_count={apps.len()}
+                running_count={filtered_apps.iter().filter(|app| matches!(app.status, unic0rn_data::AppStatus::Running { .. })).count()}
+                max_parallel={None}
+                group_name={selected_group.clone()}
             />
         </div>
     }
