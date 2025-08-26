@@ -13,7 +13,11 @@ pub mod upload_modal;
 pub mod file_viewer;
 pub mod error_modal;
 
-// New modular components
+// Old working components (needed for UI)
+pub mod app_list_old;
+pub mod file_manager_old;
+
+// New modular components (incomplete)
 pub mod terminal;
 pub mod controls;
 pub mod file_manager;  // Modular version
@@ -32,7 +36,8 @@ pub use controls_panel::ControlsPanel;
 pub use upload_modal::UploadModal;
 pub use file_viewer::FileViewer;
 pub use error_modal::ErrorModal;
-pub use app_list_wrapper::AppList;
-pub use file_manager_wrapper::FileManager;
+// Use the OLD working components for now
+pub use app_list_old::AppList;
+pub use file_manager_old::FileManager;
 
 // Export new modular versions
