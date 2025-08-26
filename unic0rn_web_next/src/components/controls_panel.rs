@@ -118,7 +118,7 @@ pub fn controls_panel(props: &ControlsPanelProps) -> Html {
                             {if !matches!(app.metadata.runtime_type, RuntimeType::PythonScript) && !is_running && !is_starting {
                                 html! {
                                     <label
-                                        class="cyber-btn controls-upload-label"
+                                        class="cyber-btn warning controls-upload-label"
                                     >
                                         {"[⚡] UPDATE"}
                                         <input
