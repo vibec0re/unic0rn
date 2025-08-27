@@ -3,19 +3,12 @@ use uuid::Uuid;
 use unic0rn_data::{AppInfo, AppStatus, RuntimeSelection};
 use unic0rn_data::ResourceStats as AppMetrics;
 
-#[derive(Properties, Clone)]
+#[derive(Properties, Clone, PartialEq)]
 pub struct AppCardItemProps {
     pub app: AppInfo,
     pub is_selected: bool,
     pub metrics: Option<AppMetrics>,
     pub on_select: Callback<Uuid>,
-}
-
-impl PartialEq for AppCardItemProps {
-    fn eq(&self, other: &Self) -> bool {
-        self.app.metadata.uuid == other.app.metadata.uuid &&
-        self.is_selected == other.is_selected
-    }
 }
 
 #[function_component(AppCardItem)]

@@ -21,11 +21,12 @@ pub enum Msg {
     ContextsUpdated,
 }
 
-#[derive(Properties, Clone)]
+#[derive(Properties, Clone, PartialEq)]
 pub struct Props {
     pub app: Option<AppInfo>,
 }
 
+/*
 impl PartialEq for Props {
     fn eq(&self, other: &Self) -> bool {
         match (&self.app, &other.app) {
@@ -35,6 +36,7 @@ impl PartialEq for Props {
         }
     }
 }
+*/
 
 pub struct TerminalPanel {
     terminal_ref: NodeRef,
