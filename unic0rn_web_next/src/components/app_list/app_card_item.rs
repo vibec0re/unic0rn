@@ -19,13 +19,13 @@ pub fn app_card_item(props: &AppCardItemProps) -> Html {
         Callback::from(move |_| callback.emit(uuid))
     };
     
-    // Status icon and class
+    // Status icon and class (always use ● with different colors)
     let (status_icon, status_class) = match &props.app.status {
         AppStatus::Running { .. } => ("●", "running"),
-        AppStatus::Stopped => ("■", "stopped"),
-        AppStatus::Starting => ("◆", "starting"),
-        AppStatus::Stopping => ("◆", "stopping"),
-        AppStatus::Crashed { .. } => ("⚠", "crashed"),
+        AppStatus::Stopped => ("●", "stopped"),
+        AppStatus::Starting => ("●", "starting"),
+        AppStatus::Stopping => ("●", "stopping"),
+        AppStatus::Crashed { .. } => ("●", "crashed"),
     };
     
     // Status text
