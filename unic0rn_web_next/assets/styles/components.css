@@ -97,53 +97,267 @@
     padding: 0.5rem;
 }
 
+/* === APP CARD ENHANCED === */
 .app-card {
-    padding: 0.5rem;
-    border: 1px solid var(--grid-lines);
+    background: linear-gradient(135deg, 
+        var(--terminal-gray) 0%, 
+        rgba(26, 26, 26, 0.95) 100%);
+    border: 1px solid rgba(42, 42, 42, 0.3);
+    padding: 0.75rem;
     margin-bottom: 0.5rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
 }
 
-.app-card-body {
+.app-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, 
+        transparent, 
+        rgba(0, 255, 255, 0.1), 
+        transparent);
+    transition: left 0.6s;
+}
+
+.app-card:hover::before {
+    left: 100%;
+}
+
+.app-card:hover {
+    border-color: rgba(0, 255, 255, 0.4);
+    transform: translateY(-2px);
+    box-shadow: 
+        0 4px 20px rgba(0, 255, 255, 0.25),
+        inset 0 0 15px rgba(0, 255, 255, 0.03);
+}
+
+/* Card Header */
+.app-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.app-card__title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+}
+
+.app-card__status-icon {
+    font-size: 1.2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+}
+
+.app-card__status-icon.running {
+    color: var(--matrix-green);
+    animation: status-pulse 2s ease-in-out infinite;
+}
+
+.app-card__status-icon.stopped {
+    color: var(--text-muted);
+}
+
+.app-card__status-icon.crashed {
+    color: var(--error-red);
+    animation: status-flash 1s steps(2) infinite;
+}
+
+.app-card__status-icon.starting,
+.app-card__status-icon.stopping {
+    color: var(--warning-amber);
+    animation: status-spin 1s linear infinite;
+}
+
+@keyframes status-pulse {
+    0%, 100% { 
+        opacity: 1;
+        filter: drop-shadow(0 0 3px currentColor);
+    }
+    50% { 
+        opacity: 0.7;
+        filter: drop-shadow(0 0 8px currentColor);
+    }
+}
+
+@keyframes status-flash {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+@keyframes status-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.app-card__name {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--text-primary);
+    letter-spacing: 0.5px;
+}
+
+.app-card__name.selected {
+    color: var(--cyber-cyan);
+    text-shadow: 0 0 10px var(--cyber-cyan);
+}
+
+/* Runtime Badge */
+.app-card__type-badge {
+    padding: 0.15rem 0.3rem;
+    border-radius: 2px;
+    font-size: 0.6rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid;
+    background: rgba(0, 0, 0, 0.3);
+    white-space: nowrap;
+    letter-spacing: 0.5px;
+}
+
+.app-card__type-badge.wasm {
+    color: var(--cyber-cyan);
+    border-color: var(--cyber-cyan);
+    box-shadow: 
+        0 0 10px rgba(0, 255, 255, 0.3),
+        inset 0 0 10px rgba(0, 255, 255, 0.1);
+}
+
+.app-card__type-badge.python {
+    color: #FFD700;
+    border-color: #FFD700;
+    box-shadow: 
+        0 0 10px rgba(255, 215, 0, 0.3),
+        inset 0 0 10px rgba(255, 215, 0, 0.1);
+}
+
+.app-card__type-badge.component {
+    color: var(--cyber-pink);
+    border-color: var(--cyber-pink);
+    box-shadow: 
+        0 0 10px rgba(255, 0, 127, 0.3),
+        inset 0 0 10px rgba(255, 0, 127, 0.1);
+}
+
+.app-card__type-badge.module {
+    color: var(--info-blue);
+    border-color: var(--info-blue);
+    box-shadow: 
+        0 0 10px rgba(0, 160, 255, 0.3),
+        inset 0 0 10px rgba(0, 160, 255, 0.1);
+}
+
+/* Card Body */
+.app-card__body {
+    margin: 0.4rem 0;
+    padding: 0.3rem 0;
+    border-top: 1px solid rgba(42, 42, 42, 0.3);
+    border-bottom: 1px solid rgba(42, 42, 42, 0.3);
+}
+
+.app-card__author {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* Card Footer - Compact Single Line */
+.app-card__footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 0.5rem;
+    gap: 1rem;
+}
+
+.app-card__metric {
     display: flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-.app-card-info {
-    flex: 1;
+.app-card__metric-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
 }
 
-.app-card-name {
+.app-card__metric-value {
+    font-size: 0.8rem;
     font-weight: 600;
 }
 
-.app-card-name.selected {
-    color: var(--cyber-cyan);
-    text-shadow: 0 0 8px var(--cyber-cyan);
-}
-
-.app-card-author {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-.app-card-python-icon {
-    color: #FFD700;
-    margin-left: 0.5rem;
-}
-
-.app-card-status {
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    text-align: right;
-}
-
-.app-card-metrics {
+.app-card__metric-value.status.running {
     color: var(--matrix-green);
-    margin-top: 0.25rem;
-    font-size: 0.6rem;
+}
+
+.app-card__metric-value.status.stopped {
+    color: var(--text-muted);
+}
+
+.app-card__metric-value.status.crashed {
+    color: var(--error-red);
+}
+
+.app-card__metric-value.status.starting,
+.app-card__metric-value.status.stopping {
+    color: var(--warning-amber);
+}
+
+.app-card__metric-value.memory {
+    color: var(--cyber-cyan);
+}
+
+.app-card__metric-value.uptime {
+    color: var(--warning-amber);
+}
+
+.app-card__metric-value.cpu {
+    color: var(--cyber-pink);
+}
+
+/* Special states */
+.app-card.running {
+    border-color: rgba(0, 255, 65, 0.4);
+    background: linear-gradient(135deg,
+        rgba(0, 255, 65, 0.02) 0%,
+        rgba(26, 26, 26, 0.95) 100%);
+    animation: running-glow 3s ease-in-out infinite;
+}
+
+@keyframes running-glow {
+    0%, 100% {
+        box-shadow: 
+            0 0 12px rgba(0, 255, 65, 0.15),
+            inset 0 0 10px rgba(0, 255, 65, 0.02);
+    }
+    50% {
+        box-shadow: 
+            0 0 18px rgba(0, 255, 65, 0.25),
+            inset 0 0 15px rgba(0, 255, 65, 0.04);
+    }
+}
+
+.app-card.crashed {
+    border-color: rgba(255, 0, 64, 0.4);
+    background: linear-gradient(135deg,
+        rgba(255, 0, 64, 0.02) 0%,
+        rgba(26, 26, 26, 0.95) 100%);
 }
 
 .app-list-footer {
@@ -771,29 +985,7 @@
 }
 
 /* Cards */
-.app-card {
-    background: var(--terminal-gray);
-    border: 1px solid var(--grid-lines);
-    padding: 1rem;
-    transition: all 0.3s;
-    cursor: pointer;
-}
-
-.app-card:hover {
-    border-color: var(--cyber-cyan);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 20px rgba(0, 255, 255, 0.3);
-}
-
-.app-card.selected {
-    border-color: var(--matrix-green);
-    background: rgba(0, 255, 65, 0.05);
-}
-
-.app-card.running {
-    border-color: var(--matrix-green);
-    animation: neon-pulse 2s ease-in-out infinite;
-}
+/* Removed duplicate .app-card definitions - using enhanced version above */
 
 /* Header */
 .v1b3-header {
