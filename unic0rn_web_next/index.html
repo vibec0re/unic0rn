@@ -8,9 +8,9 @@
     <!-- Trunk will auto-inject WASM module -->
     <link data-trunk rel="rust" />
     
-    <!-- Bootstrap 5 - DARK THEME -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <!-- Vendored CSS Bundle (Bootstrap + Icons + XTerm) -->
+    <link data-trunk rel="copy-dir" href="vendor" />
+    <link rel="stylesheet" href="/vendor/vendor-bundle.css">
     
     <!-- NOVA MAINFRAME HACKER AESTHETIC -->
     <link data-trunk rel="css" href="./assets/styles/nova-mainframe.css" />
@@ -18,25 +18,22 @@
     <link data-trunk rel="css" href="./assets/styles/components.css" />
     <link data-trunk rel="css" href="./assets/styles/layout.css" />
     
-    <!-- XTerm.js -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
-    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+    <!-- Vendored JS Bundle (XTerm + Addons) -->
+    <script src="/vendor/vendor-bundle.js"></script>
     <script>
-        // Check if xterm.js loaded successfully
+        // Verify vendor bundle loaded
         window.addEventListener('load', function() {
             if (typeof Terminal === 'undefined') {
-                console.error('❌ XTerm.js failed to load! Terminal not available!');
+                console.error('❌ Vendor bundle failed to load Terminal!');
             } else {
-                console.log('✅ XTerm.js loaded successfully!');
-                window.Terminal = Terminal;
+                console.log('✅ Terminal loaded from vendor bundle!');
             }
             if (typeof FitAddon === 'undefined') {
-                console.error('❌ XTerm FitAddon failed to load!');
+                console.error('❌ Vendor bundle failed to load FitAddon!');
             } else {
-                console.log('✅ XTerm FitAddon loaded successfully!');
-                window.FitAddon = FitAddon;
+                console.log('✅ FitAddon loaded from vendor bundle!');
             }
+            console.log('🦄 FULLY OFFLINE MODE ACTIVATED! 💫');
         });
     </script>
     

@@ -1,3 +1,7 @@
+[[copy-dir]]
+source = "vendor"
+target = "vendor"
+
 [[hooks]]
 stage = "pre_build"
 command = "sh"

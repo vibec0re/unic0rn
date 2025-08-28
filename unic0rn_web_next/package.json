@@ -1,0 +1,33 @@
+{
+  "name": "unic0rn_web_next",
+  "version": "1.0.0",
+  "description": "## ✨ What's New - **Proper React-like architecture** with function_components everywhere! - **Context-based state management** (no more props drilling!) - **Custom hooks** for WebSocket, Terminal, FileDrop, Keyboard - **Type-safe routing** with yew-router - **CBOR binary encoding** (matches server exactly!) - **All the V1B3C0R3 style preserved!** 💜",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "vendor:build": "webpack --config webpack.config.js",
+    "vendor:watch": "webpack --config webpack.config.js --watch",
+    "vendor:clean": "rm -rf vendor node_modules package-lock.json"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bootstrap": "^5.3.0",
+    "bootstrap-icons": "^1.11.0",
+    "xterm": "^5.3.0",
+    "xterm-addon-fit": "^0.8.0",
+    "xterm-addon-search": "^0.13.0",
+    "xterm-addon-unicode11": "^0.6.0",
+    "xterm-addon-webgl": "^0.16.0"
+  },
+  "devDependencies": {
+    "copy-webpack-plugin": "^13.0.1",
+    "css-loader": "^7.1.2",
+    "file-loader": "^6.2.0",
+    "mini-css-extract-plugin": "^2.9.4",
+    "url-loader": "^4.1.1",
+    "webpack": "^5.101.3",
+    "webpack-cli": "^5.1.4"
+  }
+}

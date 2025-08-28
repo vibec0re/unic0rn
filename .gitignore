@@ -37,6 +37,9 @@ SANDBOX.md
 /unic0rn_web/dist/
 /unic0rn_web_next/dist/
 
+# Vendored dependencies
+/unic0rn_web_next/vendor/
+
 # Repository storage (uploaded WASM apps)
 /repository/
 /unic0rn_server/repository/
