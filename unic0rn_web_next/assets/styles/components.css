@@ -79,10 +79,10 @@
 .app-list-rungroups {
     display: flex;
     gap: 0.25rem;
-    margin-bottom: 0.75rem;
-    margin-top: 0.75rem;
+    margin-bottom: 0.5rem;
+    margin-top: 0rem;
     flex-wrap: wrap;
-    padding: 0 0.5rem;
+    padding: 0 0.0rem;
 }
 
 .app-list-rungroup-btn {
@@ -90,8 +90,9 @@
 }
 
 .app-list-new-btn {
-    padding: 0.5rem;
-    margin-bottom: 0.5rem;
+    padding: 0.5rem !important;
+    margin-bottom: 0.5rem !important;
+    margin-top: 0.5rem !important;
 }
 
 .app-list-content {
@@ -687,6 +688,7 @@
     position: relative;
     transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
     transform: rotate(45deg);
+    padding: 5px;
 }
 
 .controls-checkbox:hover {
