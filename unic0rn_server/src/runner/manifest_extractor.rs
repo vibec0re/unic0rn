@@ -122,9 +122,40 @@ impl ManifestExtractor {
         let output_str = String::from_utf8_lossy(output);
         debug!("Manifest extraction output: {}", output_str);
         
-        // Try to parse as JSON
+        // Check if it's the APPv1 format from unic0rn SDK
+        if output_str.starts_with("APPv1") {
+            return self.parse_appv1_format(&output_str);
+        }
+        
+        // Otherwise try to parse as JSON
         serde_json::from_str::<AppManifest>(&output_str)
-            .map_err(|e| format!("Failed to parse manifest JSON: {}", e))
+            .map_err(|e| format!("Failed to parse manifest: {}", e))
+    }
+    
+    /// Parse APPv1 format from unic0rn SDK
+    fn parse_appv1_format(&self, output: &str) -> Result<AppManifest, String> {
+        let mut manifest = AppManifest {
+            name: "Unknown".to_string(),
+            version: "1.0.0".to_string(),
+            author: "Unknown".to_string(),
+            description: "".to_string(),
+            contact: "".to_string(),
+        };
+        
+        for line in output.lines() {
+            if let Some((key, value)) = line.split_once(": ") {
+                match key {
+                    "NAME" => manifest.name = value.to_string(),
+                    "AUTHOR" => manifest.author = value.to_string(),
+                    "CONTACT" => manifest.contact = value.to_string(),
+                    "VERSION" => manifest.version = value.to_string(),
+                    "DESCRIPTION" => manifest.description = value.to_string(),
+                    _ => {}
+                }
+            }
+        }
+        
+        Ok(manifest)
     }
     
     /// Extract manifest from Python script
