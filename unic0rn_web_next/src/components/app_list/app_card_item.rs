@@ -70,7 +70,7 @@ pub fn app_card_item(props: &AppCardItemProps) -> Html {
     
     html! {
         <div class={card_class} onclick={on_click}>
-            // Header with status, name, and type badge
+            // Header with status icon and name
             <div class="app-card__header">
                 <div class="app-card__title-group">
                     <span class={format!("app-card__status-icon {}", status_class)}>
@@ -80,32 +80,48 @@ pub fn app_card_item(props: &AppCardItemProps) -> Html {
                         {&props.app.metadata.about.name}
                     </span>
                 </div>
-                <div class={format!("app-card__type-badge {}", type_class)}>
-                    {type_label}
-                </div>
             </div>
             
-            // Body with author
-            <div class="app-card__body">
-                <div class="app-card__author">
-                    {format!("by {}", &props.app.metadata.about.author)}
-                </div>
+            // Author line
+            <div class="app-card__author">
+                {format!("by {}", &props.app.metadata.about.author)}
             </div>
             
-            // Footer - ULTRA COMPACT: Status and Uptime only on single line
-            <div class="app-card__footer">
-                <div class="app-card__metric">
-                    <span class="app-card__metric-label">{"STATUS:"}</span>
-                    <span class={format!("app-card__metric-value status {}", status_class)}>
-                        {status_text}
-                    </span>
+            // Divider
+            <div class="app-card__divider"></div>
+            
+            // Metrics section with two rows
+            <div class="app-card__metrics">
+                // First row: VERSION and RUNTIME
+                <div class="app-card__metric-row">
+                    <div class="app-card__metric">
+                        <span class="app-card__metric-label">{"VERSION:"}</span>
+                        <span class="app-card__metric-value">
+                            {&props.app.metadata.about.version}
+                        </span>
+                    </div>
+                    <div class="app-card__metric">
+                        <span class="app-card__metric-label">{"RUNTIME:"}</span>
+                        <span class={format!("app-card__metric-value runtime-type {}", type_class)}>
+                            {type_label}
+                        </span>
+                    </div>
                 </div>
                 
-                <div class="app-card__metric">
-                    <span class="app-card__metric-label">{"UPTIME:"}</span>
-                    <span class="app-card__metric-value uptime">
-                        {uptime_str}
-                    </span>
+                // Second row: STATUS and UPTIME
+                <div class="app-card__metric-row">
+                    <div class="app-card__metric">
+                        <span class="app-card__metric-label">{"STATUS:"}</span>
+                        <span class={format!("app-card__metric-value status {}", status_class)}>
+                            {status_text}
+                        </span>
+                    </div>
+                    <div class="app-card__metric">
+                        <span class="app-card__metric-label">{"UPTIME:"}</span>
+                        <span class="app-card__metric-value uptime">
+                            {uptime_str}
+                        </span>
+                    </div>
                 </div>
             </div>
         </div>

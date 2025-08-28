@@ -86,9 +86,7 @@ fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
 #[unic0rn(
     name = "v1b3c0re Echo Server",
     author = "vibec0re",
-    contact = "vibes@c0re.net",
     version = "1.3.3.7",
-    description = "WASI P2 TCP echo server with v1b3c0re transformation on port 1337!"
 )]
 fn main() {
     println!("🦄 V1B3C0RE ECH0 SERVER! <3 <3 <3");
